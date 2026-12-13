@@ -6,9 +6,12 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
 
 export const metadata: Metadata = {
-  title: "Admin Sign In — RentCue",
-  description:
-    "Sign in to RentCue Property Administration to manage units, billing statements, and tenant accounts.",
+  title: "Admin Sign In",
+  description: "Authorized administrator sign-in.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 const ERROR_MESSAGES: Record<string, string> = {

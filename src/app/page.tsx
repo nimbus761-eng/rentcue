@@ -1,15 +1,8 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/BrandLogo";
 import { TenantPasscodeForm } from "@/components/auth/TenantPasscodeForm";
-
-export const metadata: Metadata = {
-  title: "RentCue — Statement Portal",
-  description:
-    "Enter your access password to view your billing statement and payment history.",
-};
 
 const ERROR_MESSAGES: Record<string, string> = {
   account_disabled:

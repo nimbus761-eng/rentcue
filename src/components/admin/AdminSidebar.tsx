@@ -69,7 +69,7 @@ export function AdminSidebar({ footerSlot }: AdminSidebarProps) {
       {/* Navigation Links */}
       <nav
         aria-label="Admin navigation"
-        className="flex-1 space-y-1 px-3 py-5"
+        className="flex-1 space-y-1 overflow-y-auto scroll-smooth px-3 py-5"
       >
         <p className="px-3 pb-2 text-[10px] font-semibold tracking-[0.14em] text-[#F7F5F0]/40 uppercase">
           Workspace

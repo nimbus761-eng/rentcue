@@ -62,6 +62,22 @@
     overflow-x: hidden;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html,
+    [class*="overflow-y-auto"],
+    [class*="overflow-x-auto"],
+    [class*="overflow-auto"] {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html,
+    .scroll-smooth {
+      scroll-behavior: auto;
+    }
+  }
+
   /* Prevent iOS Safari zoom on narrow viewports while keeping desktop compact */
   @media (max-width: 639px) {
 

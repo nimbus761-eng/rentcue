@@ -168,7 +168,7 @@ export function RecordPaymentModal({
       aria-labelledby="record-payment-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]"
     >
-      <div className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl border border-[#DCD6CA] bg-[#FFFFFF] shadow-lg">
+      <div className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto scroll-smooth rounded-xl border border-[#DCD6CA] bg-[#FFFFFF] shadow-lg">
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#DCD6CA] bg-[#FFFFFF] px-4 py-4 sm:px-6">
           <div>
             <p className="eyebrow">
