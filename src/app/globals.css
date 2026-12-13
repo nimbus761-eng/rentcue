@@ -1,26 +1,146 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Warm Architectural Ledger Palette */
+  --canvas: #F7F5F0;
+  --surface: #FFFFFF;
+  --border: #E4E0D8;
+  --ink: #16211E;
+  --muted: #5C6662;
+
+  /* Brand Accent */
+  --accent: #C6532D;
+  --accent-hover: #AE4522;
+
+  /* Semantic Statuses */
+  --status-paid-text: #1F6E43;
+  --status-paid-bg: #EAF5EE;
+  --status-pending-text: #9A5B13;
+  --status-pending-bg: #FEF5E7;
+  --status-overdue-text: #A62626;
+  --status-overdue-bg: #FDECEC;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+
+  --color-status-paid-text: var(--status-paid-text);
+  --color-status-paid-bg: var(--status-paid-bg);
+  --color-status-pending-text: var(--status-pending-text);
+  --color-status-pending-bg: var(--status-pending-bg);
+  --color-status-overdue-text: var(--status-overdue-text);
+  --color-status-overdue-bg: var(--status-overdue-bg);
+
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
+}
+
+@layer base {
+
+  html,
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* Prevent iOS Safari zoom on narrow viewports while keeping desktop compact */
+  @media (max-width: 639px) {
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .eyebrow {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .bg-fintech-warm {
+    background-color: #F6EFE6;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(198, 83, 45, 0.11) 0px, transparent 52%),
+      radial-gradient(at 100% 10%, rgba(22, 33, 30, 0.08) 0px, transparent 50%),
+      radial-gradient(at 80% 95%, rgba(198, 83, 45, 0.08) 0px, transparent 55%),
+      linear-gradient(160deg, #FDFBF7 0%, #F5EFE6 50%, #ECE2D4 100%);
+    background-attachment: fixed;
+  }
+
+  .glass-card {
+    background-color: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 30px rgba(22, 33, 30, 0.06);
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  .bg-fintech-warm {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #16211e !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .glass-card {
+    background-color: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border-color: #e4e0d8 !important;
+  }
+
+  body[data-printing-statement] [data-statement-card]:not([data-print-target="true"]) {
+    display: none !important;
+  }
+
+  body[data-printing-statement] [data-hide-on-single-print="true"] {
+    display: none !important;
+  }
 }

@@ -15,3 +15,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Project Rules (RentCue)
+
+Follow the workspace rules defined in `.antigravity/rules.md`:
+
+- Never expose `SUPABASE_SERVICE_ROLE_KEY` in client components or `NEXT_PUBLIC_` variables.
+- Never use generic blue/gray SaaS palettes; strictly follow the Warm Architectural Ledger palette in `src/app/globals.css`.
+- All financial figures, meter readings, and dates must use `font-mono tabular-nums`.
+- Use Server Actions with `zod` validation and explicit admin role verification for all write mutations.
