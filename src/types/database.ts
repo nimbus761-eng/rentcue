@@ -1,4 +1,6 @@
-export type UserRole = "admin" | "rentee";
+export type UserRole = "admin" | "owner" | "tenant";
+
+export type AccountStatus = "pending" | "active" | "suspended" | "rejected";
 
 export type InvoiceStatus = "draft" | "unpaid" | "partial" | "paid" | "overdue";
 
@@ -14,12 +16,28 @@ export type ItemBillingMode = "prepaid" | "postpaid" | "one_time";
 
 export type ConsumptionMode = "meter_readings" | "direct_kwh";
 
+export type NotificationSenderRole = "admin" | "owner";
+
+export type NotificationAudienceType =
+  | "all"
+  | "owners"
+  | "tenants"
+  | "owner_tenants"
+  | "user";
+
+export type NotificationLevel = "info" | "warning" | "urgent";
+
 export interface Profile {
   id: string;
   full_name: string;
   email: string;
   phone: string | null;
   role: UserRole;
+  status: AccountStatus;
+  business_name: string | null;
+  owner_id: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
   is_active: boolean;
   passcode_hash: string | null;
   created_at: string;
@@ -27,6 +45,7 @@ export interface Profile {
 
 export interface Unit {
   id: string;
+  owner_id: string;
   unit_code: string;
   rentee_id: string | null;
   base_monthly_rent: number;
@@ -52,6 +71,7 @@ export interface UnitRecurringCharge {
 
 export interface Invoice {
   id: string;
+  owner_id: string;
   invoice_number: string;
   unit_id: string;
   rentee_id: string;
@@ -97,6 +117,7 @@ export interface PaymentAllocation {
 
 export interface Payment {
   id: string;
+  owner_id: string | null;
   invoice_id: string;
   rentee_id: string;
   amount: number;
@@ -107,12 +128,51 @@ export interface Payment {
 
 export interface UtilityRate {
   id: string;
+  owner_id: string;
   billing_month: string;
   rate_per_kwh: number;
   effective_label: string | null;
   updated_by: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SystemSettings {
+  id: number;
+  maintenance_mode: boolean;
+  registrations_open: boolean;
+  maintenance_message: string | null;
+  updated_at: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  sender_id: string;
+  sender_role: NotificationSenderRole;
+  owner_id: string | null;
+  audience_type: NotificationAudienceType;
+  recipient_user_id: string | null;
+  title: string;
+  body: string;
+  level: NotificationLevel;
+  is_pinned: boolean;
+  created_at: string;
+}
+
+export interface NotificationRead {
+  notification_id: string;
+  user_id: string;
+  read_at: string;
 }
 
 type TableRow<T> = { [K in keyof T]: T[K] };
@@ -123,6 +183,11 @@ export type ProfileInsert = {
   email: string;
   phone?: string | null;
   role?: UserRole;
+  status?: AccountStatus;
+  business_name?: string | null;
+  owner_id?: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
   is_active?: boolean;
   passcode_hash?: string | null;
   created_at?: string;
@@ -132,6 +197,7 @@ export type ProfileUpdate = Partial<Omit<ProfileInsert, "id">>;
 
 export type UnitInsert = {
   id?: string;
+  owner_id: string;
   unit_code: string;
   rentee_id?: string | null;
   base_monthly_rent?: number;
@@ -163,6 +229,7 @@ export type UnitRecurringChargeUpdate = Partial<
 
 export type InvoiceInsert = {
   id?: string;
+  owner_id: string;
   invoice_number: string;
   unit_id: string;
   rentee_id: string;
@@ -205,6 +272,7 @@ export type InvoiceItemUpdate = Partial<Omit<InvoiceItemInsert, "id">>;
 
 export type PaymentInsert = {
   id?: string;
+  owner_id?: string | null;
   invoice_id: string;
   rentee_id: string;
   amount: number;
@@ -228,6 +296,7 @@ export type PaymentAllocationUpdate = Partial<
 
 export type UtilityRateInsert = {
   id?: string;
+  owner_id: string;
   billing_month: string;
   rate_per_kwh: number;
   effective_label?: string | null;
@@ -238,6 +307,52 @@ export type UtilityRateInsert = {
 
 export type UtilityRateUpdate = Partial<Omit<UtilityRateInsert, "id">>;
 
+export type AuditLogInsert = {
+  id?: string;
+  actor_id?: string | null;
+  action: string;
+  target_type: string;
+  target_id?: string | null;
+  metadata?: Record<string, unknown>;
+  created_at?: string;
+};
+
+export type AuditLogUpdate = Partial<Omit<AuditLogInsert, "id">>;
+
+export type SystemSettingsInsert = {
+  id?: number;
+  maintenance_mode?: boolean;
+  registrations_open?: boolean;
+  maintenance_message?: string | null;
+  updated_at?: string;
+};
+
+export type SystemSettingsUpdate = Partial<Omit<SystemSettingsInsert, "id">>;
+
+export type NotificationInsert = {
+  id?: string;
+  sender_id: string;
+  sender_role: NotificationSenderRole;
+  owner_id?: string | null;
+  audience_type: NotificationAudienceType;
+  recipient_user_id?: string | null;
+  title: string;
+  body: string;
+  level?: NotificationLevel;
+  is_pinned?: boolean;
+  created_at?: string;
+};
+
+export type NotificationUpdate = Partial<Omit<NotificationInsert, "id">>;
+
+export type NotificationReadInsert = {
+  notification_id: string;
+  user_id: string;
+  read_at?: string;
+};
+
+export type NotificationReadUpdate = Partial<NotificationReadInsert>;
+
 export type Database = {
   public: {
     Tables: {
@@ -245,13 +360,35 @@ export type Database = {
         Row: TableRow<Profile>;
         Insert: ProfileInsert;
         Update: ProfileUpdate;
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "profiles_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profiles_approved_by_fkey";
+            columns: ["approved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       units: {
         Row: TableRow<Unit>;
         Insert: UnitInsert;
         Update: UnitUpdate;
         Relationships: [
+          {
+            foreignKeyName: "units_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "units_rentee_id_fkey";
             columns: ["rentee_id"];
@@ -280,6 +417,13 @@ export type Database = {
         Insert: InvoiceInsert;
         Update: InvoiceUpdate;
         Relationships: [
+          {
+            foreignKeyName: "invoices_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "invoices_unit_id_fkey";
             columns: ["unit_id"];
@@ -316,6 +460,13 @@ export type Database = {
         Update: PaymentUpdate;
         Relationships: [
           {
+            foreignKeyName: "payments_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "payments_invoice_id_fkey";
             columns: ["invoice_id"];
             isOneToOne: false;
@@ -336,6 +487,13 @@ export type Database = {
         Insert: UtilityRateInsert;
         Update: UtilityRateUpdate;
         Relationships: [
+          {
+            foreignKeyName: "utility_rates_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "utility_rates_updated_by_fkey";
             columns: ["updated_by"];
@@ -366,12 +524,93 @@ export type Database = {
           },
         ];
       };
+      audit_logs: {
+        Row: TableRow<AuditLog>;
+        Insert: AuditLogInsert;
+        Update: AuditLogUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      system_settings: {
+        Row: TableRow<SystemSettings>;
+        Insert: SystemSettingsInsert;
+        Update: SystemSettingsUpdate;
+        Relationships: [];
+      };
+      notifications: {
+        Row: TableRow<NotificationRecord>;
+        Insert: NotificationInsert;
+        Update: NotificationUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "notifications_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notifications_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notifications_recipient_user_id_fkey";
+            columns: ["recipient_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      notification_reads: {
+        Row: TableRow<NotificationRead>;
+        Insert: NotificationReadInsert;
+        Update: NotificationReadUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "notification_reads_notification_id_fkey";
+            columns: ["notification_id"];
+            isOneToOne: false;
+            referencedRelation: "notifications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notification_reads_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      current_user_role: {
+        Args: Record<PropertyKey, never>;
+        Returns: string | null;
+      };
+      current_user_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: string | null;
+      };
+      current_user_owner_id: {
+        Args: Record<PropertyKey, never>;
+        Returns: string | null;
       };
     };
     Enums: Record<string, never>;

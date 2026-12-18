@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import {
   deleteRenteeAction,
   updateRenteeAction,
@@ -45,6 +46,7 @@ export function EditRenteeModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   if (!rentee) return null;
 
@@ -73,21 +75,26 @@ export function EditRenteeModal({
     setError(null);
 
     startTransition(async () => {
-      const res = await updateRenteeAction({
-        renteeId: rentee.id,
-        fullName,
-        phone: phone.trim() || null,
-        unitId: unitId === "unassigned" ? null : unitId,
-        isActive,
-        newPassword: newPassword.trim() || null,
-      });
+      showLoading("Saving tenant…", "Updating account details and unit assignment");
+      try {
+        const res = await updateRenteeAction({
+          renteeId: rentee.id,
+          fullName,
+          phone: phone.trim() || null,
+          unitId: unitId === "unassigned" ? null : unitId,
+          isActive,
+          newPassword: newPassword.trim() || null,
+        });
 
-      if (!res.ok) {
-        setError(res.error);
-        return;
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+
+        onClose();
+      } finally {
+        hideLoading();
       }
-
-      onClose();
     });
   }
 
@@ -96,13 +103,18 @@ export function EditRenteeModal({
     setError(null);
 
     startTransition(async () => {
-      const res = await deleteRenteeAction(rentee.id);
-      if (!res.ok) {
-        setError(res.error);
-        setConfirmDelete(false);
-        return;
+      showLoading("Removing tenant…", "Deleting tenant account");
+      try {
+        const res = await deleteRenteeAction(rentee.id);
+        if (!res.ok) {
+          setError(res.error);
+          setConfirmDelete(false);
+          return;
+        }
+        onClose();
+      } finally {
+        hideLoading();
       }
-      onClose();
     });
   }
 
@@ -167,7 +179,7 @@ export function EditRenteeModal({
                 disabled={isPending}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 text-sm text-[#16211E] focus:border-[#C6532D] focus:ring-1 focus:ring-accent focus:outline-none"
+                className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 text-sm text-[#1B2633] focus:border-[#158A82] focus:ring-1 focus:ring-accent focus:outline-none"
               />
             </div>
 
@@ -185,7 +197,7 @@ export function EditRenteeModal({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0917-555-0142"
-                className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 font-mono text-sm text-[#16211E] tabular-nums placeholder:text-[#5C6662]/70 focus:border-[#C6532D] focus:ring-1 focus:ring-accent focus:outline-none"
+                className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 font-mono text-sm text-[#1B2633] tabular-nums placeholder:text-[#4B5D6B]/70 focus:border-[#158A82] focus:ring-1 focus:ring-accent focus:outline-none"
               />
             </div>
           </div>
@@ -203,7 +215,7 @@ export function EditRenteeModal({
                 disabled={isPending}
                 value={unitId}
                 onChange={(e) => setUnitId(e.target.value)}
-                className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 text-sm text-[#16211E] focus:border-[#C6532D] focus:ring-1 focus:ring-accent focus:outline-none"
+                className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 text-sm text-[#1B2633] focus:border-[#158A82] focus:ring-1 focus:ring-accent focus:outline-none"
               >
                 <option value="unassigned">Unassigned</option>
                 {units.map((unit) => (

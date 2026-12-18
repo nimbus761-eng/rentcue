@@ -1,24 +1,40 @@
 @import "tailwindcss";
 
 :root {
-  /* Warm Architectural Ledger Palette */
-  --canvas: #F7F5F0;
+  /* Logo-Matched Slate Navy, Teal & Restrained Amber Palette */
+  --bg-canvas: #F4F7F8;
+  --bg-surface: #FFFFFF;
+  --bg-sidebar: #1E2B3A;
+  --border-sidebar: #2D3E52;
+  --sidebar-hover: #273749;
+  --text-primary: #1B2633;
+  --text-secondary: #4B5D6B;
+  --text-muted: #6B7D8C;
+
+  /* Semantic Aliases */
+  --canvas: #F4F7F8;
   --surface: #FFFFFF;
-  --border: #E4E0D8;
-  --ink: #16211E;
-  --muted: #5C6662;
+  --border: #DDE5E8;
+  --ink: #1B2633;
+  --muted: #6B7D8C;
 
-  /* Brand Accent */
-  --accent: #C6532D;
-  --accent-hover: #AE4522;
+  /* Brand Colors */
+  --brand-teal: #158A82;
+  --brand-teal-hover: #0F6D67;
+  --brand-teal-soft: #EDF7F6;
+  --brand-amber: #F07C24;
+  --brand-amber-hover: #D96816;
 
-  /* Semantic Statuses */
-  --status-paid-text: #1F6E43;
-  --status-paid-bg: #EAF5EE;
-  --status-pending-text: #9A5B13;
-  --status-pending-bg: #FEF5E7;
-  --status-overdue-text: #A62626;
-  --status-overdue-bg: #FDECEC;
+  --accent: #158A82;
+  --accent-hover: #0F6D67;
+
+  /* Semantic Statuses (Flat, Low-Chroma) */
+  --status-paid-text: #0F6D67;
+  --status-paid-bg: #EDF7F6;
+  --status-pending-text: #B45309;
+  --status-pending-bg: #FFFBEB;
+  --status-overdue-text: #B91C1C;
+  --status-overdue-bg: #FEF2F2;
 }
 
 @theme inline {
@@ -56,8 +72,8 @@
 
   html,
   body {
-    background-color: var(--canvas);
-    color: var(--ink);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
     overflow-x: hidden;
   }
@@ -89,7 +105,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--brand-teal);
     outline-offset: 2px;
   }
 
@@ -106,25 +122,58 @@
   .eyebrow {
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--muted);
+    color: var(--text-muted);
   }
 
-  .bg-fintech-warm {
-    background-color: #F6EFE6;
-    background-image:
-      radial-gradient(at 0% 0%, rgba(198, 83, 45, 0.11) 0px, transparent 52%),
-      radial-gradient(at 100% 10%, rgba(22, 33, 30, 0.08) 0px, transparent 50%),
-      radial-gradient(at 80% 95%, rgba(198, 83, 45, 0.08) 0px, transparent 55%),
-      linear-gradient(160deg, #FDFBF7 0%, #F5EFE6 50%, #ECE2D4 100%);
-    background-attachment: fixed;
+  .bg-app-canvas {
+    background-color: #F4F7F8;
   }
 
   .glass-card {
-    background-color: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 8px 30px rgba(22, 33, 30, 0.06);
+    background-color: #FFFFFF;
+    border: 1px solid #DDE5E8;
+    box-shadow: 0 1px 2px rgba(27, 38, 51, 0.04);
+  }
+
+  .skeleton-shimmer {
+    background-color: #E6ECEF;
+    background-image: linear-gradient(
+      90deg,
+      #E6ECEF 0%,
+      #F2F5F7 50%,
+      #E6ECEF 100%
+    );
+    background-size: 200% 100%;
+    animation: rentcue-shimmer 1.6s ease-in-out infinite;
+  }
+
+  .skeleton-dark {
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.14) 50%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    background-size: 200% 100%;
+    animation: rentcue-shimmer 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes rentcue-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer,
+  .skeleton-dark {
+    animation: none;
+    background-image: none;
   }
 }
 
@@ -135,21 +184,19 @@
 
   html,
   body,
-  .bg-fintech-warm {
+  .bg-app-canvas {
     background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;
-    color: #16211e !important;
+    color: #1B2633 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   .glass-card {
     background-color: #ffffff !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
-    border-color: #e4e0d8 !important;
+    border-color: #DDE5E8 !important;
   }
 
   body[data-printing-statement] [data-statement-card]:not([data-print-target="true"]) {

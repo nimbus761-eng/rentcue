@@ -2,11 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireOwner } from "@/lib/auth/require-owner";
 
 export type ActionResult<T = undefined> =
   | { ok: true; message?: string; data?: T }
-  | { ok: false; error: string };
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+function toFieldErrors(error: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "form";
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
 
 const optionalUuidSchema = z
   .union([z.string().uuid("Invalid rentee selection."), z.literal(""), z.null()])
@@ -124,22 +135,23 @@ export type DeleteRecurringChargeInput = z.input<
 >;
 
 function revalidateUnitViews() {
-  revalidatePath("/admin");
-  revalidatePath("/admin/rentees");
-  revalidatePath("/admin/billing");
+  revalidatePath("/owner");
+  revalidatePath("/owner/rentees");
+  revalidatePath("/owner/billing");
   revalidatePath("/portal");
 }
 
 export async function createUnitAction(
   input: CreateUnitInput
 ): Promise<ActionResult<{ id: string }>> {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireOwner();
 
   const parsed = createUnitSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid unit details.",
+      fieldErrors: toFieldErrors(parsed.error),
     };
   }
 
@@ -148,18 +160,20 @@ export async function createUnitAction(
   if (payload.rentee_id) {
     const { data: rentee } = await supabase
       .from("profiles")
-      .select("id, role")
+      .select("id, role, owner_id")
       .eq("id", payload.rentee_id)
+      .eq("owner_id", user.id)
       .maybeSingle();
 
-    if (!rentee || rentee.role !== "rentee") {
-      return { ok: false, error: "Selected rentee account is invalid." };
+    if (!rentee || rentee.role !== "tenant") {
+      return { ok: false, error: "Selected tenant account is invalid." };
     }
   }
 
   const { data, error } = await supabase
     .from("units")
     .insert({
+      owner_id: user.id,
       unit_code: payload.unit_code,
       base_monthly_rent: payload.base_monthly_rent,
       default_kwh_rate: payload.default_kwh_rate,
@@ -194,7 +208,7 @@ export async function createUnitAction(
 export async function updateUnitAction(
   input: UpdateUnitInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireOwner();
 
   const parsed = updateUnitSchema.safeParse(input);
   if (!parsed.success) {
@@ -209,12 +223,13 @@ export async function updateUnitAction(
   if (payload.rentee_id) {
     const { data: rentee } = await supabase
       .from("profiles")
-      .select("id, role")
+      .select("id, role, owner_id")
       .eq("id", payload.rentee_id)
+      .eq("owner_id", user.id)
       .maybeSingle();
 
-    if (!rentee || rentee.role !== "rentee") {
-      return { ok: false, error: "Selected rentee account is invalid." };
+    if (!rentee || rentee.role !== "tenant") {
+      return { ok: false, error: "Selected tenant account is invalid." };
     }
   }
 
@@ -238,7 +253,8 @@ export async function updateUnitAction(
   const { error } = await supabase
     .from("units")
     .update(updateFields)
-    .eq("id", payload.unit_id);
+    .eq("id", payload.unit_id)
+    .eq("owner_id", user.id);
 
   if (error) {
     if (error.code === "23505") {
@@ -258,7 +274,7 @@ export async function updateUnitAction(
 export async function addRecurringChargeAction(
   input: AddRecurringChargeInput
 ): Promise<ActionResult<{ id: string }>> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = addRecurringChargeSchema.safeParse(input);
   if (!parsed.success) {
@@ -300,7 +316,7 @@ export async function addRecurringChargeAction(
 export async function toggleRecurringChargeAction(
   input: ToggleRecurringChargeInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = toggleRecurringChargeSchema.safeParse(input);
   if (!parsed.success) {
@@ -331,7 +347,7 @@ export async function toggleRecurringChargeAction(
 export async function deleteRecurringChargeAction(
   input: DeleteRecurringChargeInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = deleteRecurringChargeSchema.safeParse(input);
   if (!parsed.success) {
@@ -427,13 +443,14 @@ export type UpdateRecurringChargeInput = z.input<
 export async function updateUnitFullAction(
   input: UpdateUnitFullInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireOwner();
 
   const parsed = updateUnitFullSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid unit details.",
+      fieldErrors: toFieldErrors(parsed.error),
     };
   }
 
@@ -442,12 +459,13 @@ export async function updateUnitFullAction(
   if (payload.rentee_id) {
     const { data: rentee } = await supabase
       .from("profiles")
-      .select("id, role")
+      .select("id, role, owner_id")
       .eq("id", payload.rentee_id)
+      .eq("owner_id", user.id)
       .maybeSingle();
 
-    if (!rentee || rentee.role !== "rentee") {
-      return { ok: false, error: "Selected rentee account is invalid." };
+    if (!rentee || rentee.role !== "tenant") {
+      return { ok: false, error: "Selected tenant account is invalid." };
     }
   }
 
@@ -464,7 +482,8 @@ export async function updateUnitFullAction(
       last_electric_reading: payload.last_electric_reading,
       rentee_id: payload.rentee_id,
     })
-    .eq("id", payload.unit_id);
+    .eq("id", payload.unit_id)
+    .eq("owner_id", user.id);
 
   if (error) {
     if (error.code === "23505") {
@@ -488,7 +507,7 @@ export async function updateUnitFullAction(
 export async function updateRecurringChargeAction(
   input: UpdateRecurringChargeInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = updateRecurringChargeSchema.safeParse(input);
   if (!parsed.success) {

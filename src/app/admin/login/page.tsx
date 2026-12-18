@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/BrandLogo";
+import { BetaTag } from "@/components/ui/BetaTag";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
 
 export const metadata: Metadata = {
-  title: "Admin Sign In",
-  description: "Authorized administrator sign-in.",
+  title: "Admin Sign In — RentCue",
+  description: "Authorized platform administrator sign-in.",
   robots: {
     index: false,
     follow: false,
@@ -16,8 +17,8 @@ export const metadata: Metadata = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   account_disabled:
-    "This administrator account has been disabled. Contact your system owner.",
-  unauthorized: "Please sign in with an administrator account to continue.",
+    "This administrator account has been disabled. Contact the platform owner.",
+  unauthorized: "Please sign in with a Super Admin account to continue.",
 };
 
 async function RedirectAuthenticatedAdmin() {
@@ -32,12 +33,28 @@ async function RedirectAuthenticatedAdmin() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, is_active")
+    .select("role, status, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (profile && profile.is_active) {
-    redirect(profile.role === "admin" ? "/admin" : "/portal");
+  if (!profile) {
+    return null;
+  }
+
+  if (profile.role === "admin" && profile.status === "active" && profile.is_active) {
+    redirect("/admin");
+  }
+
+  if (profile.role === "owner") {
+    redirect(
+      profile.status === "active" && profile.is_active
+        ? "/owner"
+        : "/owner/pending"
+    );
+  }
+
+  if (profile.role === "tenant" && profile.status === "active" && profile.is_active) {
+    redirect("/portal");
   }
 
   return null;
@@ -62,43 +79,38 @@ export default function AdminLoginPage({
   searchParams,
 }: PageProps<"/admin/login">) {
   return (
-    <main className="bg-fintech-warm flex min-h-dvh flex-col items-center justify-center px-4 py-8 text-ink">
+    <main className="bg-app-canvas flex min-h-dvh flex-col items-center justify-center px-4 py-8 text-ink">
       <Suspense fallback={null}>
         <RedirectAuthenticatedAdmin />
       </Suspense>
 
       <section
         aria-label="RentCue admin sign in"
-        className="w-full max-w-[420px] overflow-hidden rounded-3xl border border-white bg-white/90 shadow-[0_24px_60px_-15px_rgba(22,33,30,0.16)] backdrop-blur-xl"
+        className="w-full max-w-[420px] overflow-hidden rounded-2xl border border-[#2D3E52]/10 bg-white shadow-sm"
       >
-        <div className="relative overflow-hidden bg-[#16211E] px-6 pt-7 pb-6 text-center">
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(198,83,45,0.22),transparent_70%)]"
-            aria-hidden="true"
-          />
-
-          <div className="relative">
-            <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-md">
-              <BrandLogo size="md" />
-            </div>
-
-            <p className="text-2xl font-bold tracking-tight text-[#F7F5F0]">
-              RentCue
-            </p>
-
-            <span className="mt-2.5 inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-[#F28C68] uppercase">
-              ADMIN CONSOLE
-            </span>
+        <div className="bg-[#1E2B3A] px-6 pt-7 pb-6 text-center">
+          <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl bg-white">
+            <BrandLogo size="sm" />
           </div>
+
+          <p className="inline-flex items-center justify-center text-2xl font-bold tracking-tight text-[#FFFFFF]">
+            RentCue
+            <BetaTag variant="dark" />
+          </p>
+
+          <p className="mt-2 text-[11px] font-medium tracking-[0.12em] text-[#9EB0C0] uppercase">
+            Admin Console
+          </p>
         </div>
 
         <div className="p-6 sm:p-8">
           <div className="mb-6">
             <h1 className="text-xl font-semibold tracking-tight text-ink">
-              Admin Sign In
+              Platform Admin Sign In
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Sign in to manage spaces, meter readings, and monthly statements.
+              Sign in to oversee property owners, tenant accounts, platform
+              controls, and audit logs.
             </p>
           </div>
 
@@ -106,8 +118,8 @@ export default function AdminLoginPage({
             <AdminLoginFormWithSearchParams searchParams={searchParams} />
           </Suspense>
 
-          <p className="mt-6 border-t border-[#EAE5DC] pt-4 text-center text-xs text-[#5C6662]">
-            Restricted to authorized property administrators.
+          <p className="mt-6 border-t border-[#DDE5E8] pt-4 text-center text-xs text-[#4B5D6B]">
+            Restricted to authorized RentCue Super Administrators.
           </p>
         </div>
       </section>

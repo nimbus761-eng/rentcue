@@ -10,7 +10,7 @@ import { UnitFormDrawer } from "./unit-form-drawer";
 interface UnitsSectionProps {
   units: UnitWithDetails[];
   rentees: RenteeSummary[];
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
 }
 
 export function UnitsSection({

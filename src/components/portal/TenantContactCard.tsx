@@ -58,9 +58,9 @@ export function TenantContactCard({ initialPhone }: TenantContactCardProps) {
         className="glass-card rounded-2xl border-[#F5C6C6] p-4 print:hidden"
       >
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#A62626]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
             <span
-              className="h-1.5 w-1.5 rounded-full bg-[#A62626]"
+              className="h-1.5 w-1.5 rounded-full bg-[#B91C1C]"
               aria-hidden="true"
             />
             Input Needed
@@ -86,7 +86,7 @@ export function TenantContactCard({ initialPhone }: TenantContactCardProps) {
             onChange={(e) => setPhoneInput(e.target.value)}
             placeholder="0917 123 4567"
             aria-label="Mobile number"
-            className="h-9 w-full min-w-0 flex-1 rounded-md border border-[#A62626]/60 bg-surface px-2.5 font-mono text-xs text-ink tabular-nums placeholder:font-sans placeholder:text-muted/70 focus:border-[#A62626] focus:outline-none"
+            className="h-9 w-full min-w-0 flex-1 rounded-md border border-[#B91C1C]/60 bg-surface px-2.5 font-mono text-xs text-ink tabular-nums placeholder:font-sans placeholder:text-muted/70 focus:border-[#B91C1C] focus:outline-none"
           />
           <button
             type="submit"
@@ -104,7 +104,7 @@ export function TenantContactCard({ initialPhone }: TenantContactCardProps) {
         {error ? (
           <p
             role="alert"
-            className="mt-2 flex items-center gap-1.5 text-xs text-[#A62626]"
+            className="mt-2 flex items-center gap-1.5 text-xs text-[#B91C1C]"
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {error}
@@ -133,7 +133,7 @@ export function TenantContactCard({ initialPhone }: TenantContactCardProps) {
 
           <div className="flex shrink-0 items-center gap-2">
             {justSaved ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1F6E43]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F6D67]">
                 <Check className="h-3 w-3" aria-hidden="true" />
                 Saved
               </span>
@@ -194,7 +194,7 @@ export function TenantContactCard({ initialPhone }: TenantContactCardProps) {
             </div>
           </div>
           {error ? (
-            <p role="alert" className="text-xs text-[#A62626]">
+            <p role="alert" className="text-xs text-[#B91C1C]">
               {error}
             </p>
           ) : null}

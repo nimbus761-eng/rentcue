@@ -60,12 +60,12 @@ export function BalanceBanner({
       {/* Bold Dark Architectural Account & Balance Card */}
       <section
         aria-label="Account balance summary"
-        className="rounded-2xl bg-[#16211E] p-6 text-[#F7F5F0] shadow-[0_14px_34px_-10px_rgba(22,33,30,0.28)] ring-1 ring-white/15"
+        className="rounded-2xl bg-[#1E2B3A] p-6 text-[#FFFFFF] shadow-[0_14px_34px_-10px_rgba(27,38,51,0.28)] ring-1 ring-white/15"
       >
         {/* Identity Header */}
         <div className="space-y-2">
           {units.length > 0 ? (
-            <span className="inline-flex items-center rounded-md bg-white/10 px-2.5 py-0.5 font-mono text-xs font-medium text-[#F7F5F0]">
+            <span className="inline-flex items-center rounded-md bg-white/10 px-2.5 py-0.5 font-mono text-xs font-medium text-[#FFFFFF]">
               {units.map((u) => u.unit_code).join(" · ")}
             </span>
           ) : null}
@@ -80,7 +80,7 @@ export function BalanceBanner({
           <p className="text-xs font-medium text-[#A7B2AE]">Amount Due</p>
           <p
             className={`mt-1.5 font-mono text-3xl font-bold tracking-tight tabular-nums sm:text-4xl ${
-              totalBalanceDue > 0 ? "text-[#F28C68]" : "text-[#FFFFFF]"
+              totalBalanceDue > 0 ? "text-[#9EB0C0]" : "text-[#FFFFFF]"
             }`}
           >
             {formatPHP(totalBalanceDue)}
@@ -88,15 +88,15 @@ export function BalanceBanner({
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {totalBalanceDue === 0 && !hasPendingMeter ? (
-              <span className="inline-flex items-center rounded-md bg-[#1F6E43]/30 px-2.5 py-1 text-xs font-medium text-[#9EE2B8]">
+              <span className="inline-flex items-center rounded-md bg-[#0F6D67]/30 px-2.5 py-1 text-xs font-medium text-[#9EE2B8]">
                 All Paid
               </span>
             ) : nextDueDate ? (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs font-medium tabular-nums ${
                   hasOverdue
-                    ? "bg-[#A62626]/35 text-[#FCA5A5]"
-                    : "bg-white/10 text-[#F7F5F0]"
+                    ? "bg-[#B91C1C]/35 text-[#FCA5A5]"
+                    : "bg-white/10 text-[#FFFFFF]"
                 }`}
               >
                 <Calendar className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
@@ -106,7 +106,7 @@ export function BalanceBanner({
             ) : null}
 
             {hasPendingMeter ? (
-              <span className="rounded-md bg-[#9A5B13]/30 px-2 py-1 text-[11px] font-medium text-[#F7C97E]">
+              <span className="rounded-md bg-[#B45309]/30 px-2 py-1 text-[11px] font-medium text-[#F7C97E]">
                 Meter pending
               </span>
             ) : null}
@@ -130,7 +130,7 @@ export function BalanceBanner({
                 </span>
                 <span
                   className={`font-semibold ${
-                    group.isPastDue ? "text-[#F28C68]" : "text-[#F7F5F0]"
+                    group.isPastDue ? "text-[#9EB0C0]" : "text-[#FFFFFF]"
                   }`}
                 >
                   {group.amount > 0
@@ -145,7 +145,7 @@ export function BalanceBanner({
 
       {/* Quiet De-emphasized Footnote for Held Prepaid Rent / Security Deposit */}
       {depositFootnotes.length > 0 ? (
-        <p className="px-1 text-xs text-[#5C6662]">
+        <p className="px-1 text-xs text-[#4B5D6B]">
           {depositFootnotes.join(" · ")}
         </p>
       ) : null}

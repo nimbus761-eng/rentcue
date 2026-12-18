@@ -10,6 +10,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
+import { upsertMonthlyPowerRateAction } from "@/app/actions/rates";
 import {
   generateDynamicInvoiceAction,
   generateSplitInvoicesByDueDateAction,
@@ -36,7 +38,7 @@ import type { UnitWithDetails } from "./types";
 interface DynamicBillBuilderProps {
   occupiedUnits: UnitWithDetails[];
   monthlyRates: UtilityRate[];
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
   todayStr: string;
   onViewStatements?: () => void;
 }
@@ -78,9 +80,9 @@ const MODE_LABEL: Record<ItemBillingMode, string> = {
 };
 
 const INPUT_CLS =
-  "h-9 w-full rounded-md border border-[#C8C2B6] bg-surface px-3 text-xs text-ink transition-colors focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted";
+  "h-9 w-full rounded-md border border-[#CBD5DC] bg-surface px-3 text-xs text-ink transition-colors focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted";
 const WRAP_CLS =
-  "flex h-9 items-center overflow-hidden rounded-md border border-[#C8C2B6] bg-surface transition-colors focus-within:border-accent";
+  "flex h-9 items-center overflow-hidden rounded-md border border-[#CBD5DC] bg-surface transition-colors focus-within:border-accent";
 
 export function DynamicBillBuilder({
   occupiedUnits,
@@ -144,7 +146,11 @@ export function DynamicBillBuilder({
   const [prevReadingDate, setPrevReadingDate] = useState("");
   const [currReadingDate, setCurrReadingDate] = useState(todayStr);
   const [directKwh, setDirectKwh] = useState("");
-  const [kwhRate, setKwhRate] = useState(String(latestGlobalRate));
+  const [kwhRate, setKwhRate] = useState(
+    latestGlobalRate !== null ? String(latestGlobalRate) : ""
+  );
+  const [savingMonthRate, setSavingMonthRate] = useState(false);
+  const [rateSavedNotice, setRateSavedNotice] = useState<string | null>(null);
   const [electricityDueDate, setElectricityDueDate] = useState(
     defaultDates.nextMonthDue
   );
@@ -164,6 +170,7 @@ export function DynamicBillBuilder({
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   const selectedUnit =
     occupiedUnits.find((u) => u.id === selectedUnitId) ?? null;
@@ -171,11 +178,47 @@ export function DynamicBillBuilder({
   const billingMonthKey = billingPeriodStart.slice(0, 7);
   const resolvedMonthlyRate = resolveRateForBillingMonth(
     billingMonthKey,
-    monthlyRates,
-    latestGlobalRate
+    monthlyRates
   );
   const expectedUnitRate =
     selectedUnit?.default_kwh_rate ?? resolvedMonthlyRate.rate;
+  const hasExplicitMonthRate =
+    selectedUnit?.default_kwh_rate !== null || resolvedMonthlyRate.rate !== null;
+  const electricityRateInvalid =
+    includeElectricity &&
+    !isPendingMeter &&
+    (!kwhRate.trim() ||
+      !Number.isFinite(Number(kwhRate)) ||
+      Number(kwhRate) <= 0);
+
+  async function handleSaveMonthRateInline() {
+    const parsedRate = Number(kwhRate);
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      setError("Enter a valid power rate greater than ₱0.00/kWh before saving.");
+      return;
+    }
+    setError(null);
+    setRateSavedNotice(null);
+    setSavingMonthRate(true);
+    showLoading("Saving power rate…", `Saving ${billingMonthKey} electricity rate`);
+    try {
+      const res = await upsertMonthlyPowerRateAction({
+        billingMonth: billingMonthKey,
+        ratePerKwh: parsedRate,
+        applyToAllUnits: false,
+      });
+      if (!res.ok) {
+        setError(res.error);
+      } else {
+        setRateSavedNotice(
+          `Saved ${formatKwhRate(parsedRate)} for ${formatBillingMonthLabel(billingMonthKey)}.`
+        );
+      }
+    } finally {
+      setSavingMonthRate(false);
+      hideLoading();
+    }
+  }
 
   function handleSelectUnit(unitId: string) {
     setSelectedUnitId(unitId);
@@ -235,10 +278,11 @@ export function DynamicBillBuilder({
     setDirectKwh("");
     const monthRate = resolveRateForBillingMonth(
       billingPeriodStart.slice(0, 7),
-      monthlyRates,
-      latestGlobalRate
+      monthlyRates
     );
-    setKwhRate(String(unit.default_kwh_rate ?? monthRate.rate));
+    const nextRateVal = unit.default_kwh_rate ?? monthRate.rate;
+    setKwhRate(nextRateVal !== null ? String(nextRateVal) : "");
+    setRateSavedNotice(null);
     setElectricityDueDate(dueDate);
     setElectricityMode("postpaid");
     setElectricityCoverage(
@@ -267,10 +311,10 @@ export function DynamicBillBuilder({
     if (selectedUnit && selectedUnit.default_kwh_rate === null) {
       const nextMatched = resolveRateForBillingMonth(
         nextStart.slice(0, 7),
-        monthlyRates,
-        latestGlobalRate
+        monthlyRates
       );
-      setKwhRate(String(nextMatched.rate));
+      setKwhRate(nextMatched.rate !== null ? String(nextMatched.rate) : "");
+      setRateSavedNotice(null);
     }
   }
 
@@ -673,27 +717,37 @@ export function DynamicBillBuilder({
       statementSplitMode === "split" && sortedPreviewGroups.length >= 2;
 
     startTransition(async () => {
-      const result = shouldSplitByDueDate
-        ? await generateSplitInvoicesByDueDateAction(payload)
-        : await generateDynamicInvoiceAction(payload);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+      showLoading(
+        shouldSplitByDueDate
+          ? "Generating statements…"
+          : "Generating statement…",
+        "Saving line items and updating meter ledger"
+      );
+      try {
+        const result = shouldSplitByDueDate
+          ? await generateSplitInvoicesByDueDateAction(payload)
+          : await generateDynamicInvoiceAction(payload);
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
 
-      setSuccessMessage(result.message ?? "Statement published.");
-      setSelectedUnitId("");
-      setRecurringItems([]);
-      setCustomItems([]);
-      setCurrReading("");
-      setPrevReadingDate("");
-      setCurrReadingDate(todayStr);
-      setDirectKwh("");
-      setIsPendingMeter(false);
-      setIsAlreadyPaid(false);
-      setHistoricalRefNo("");
-      setNotes("");
-      setStatementSplitMode("combined");
+        setSuccessMessage(result.message ?? "Statement published.");
+        setSelectedUnitId("");
+        setRecurringItems([]);
+        setCustomItems([]);
+        setCurrReading("");
+        setPrevReadingDate("");
+        setCurrReadingDate(todayStr);
+        setDirectKwh("");
+        setIsPendingMeter(false);
+        setIsAlreadyPaid(false);
+        setHistoricalRefNo("");
+        setNotes("");
+        setStatementSplitMode("combined");
+      } finally {
+        hideLoading();
+      }
     });
   }
 
@@ -705,7 +759,7 @@ export function DynamicBillBuilder({
           Assign a rentee to a unit before creating a statement.
         </p>
         <Link
-          href="/admin/rentees"
+          href="/owner/rentees"
           className="mt-4 inline-flex h-9 items-center rounded-md bg-accent px-4 text-xs font-medium text-white hover:bg-accent-hover"
         >
           Go to Units &amp; Rentees
@@ -1272,6 +1326,7 @@ export function DynamicBillBuilder({
                                 Rate ({formatBillingMonthLabel(billingMonthKey)})
                               </label>
                               {!isPendingMeter &&
+                              expectedUnitRate !== null &&
                               Number(kwhRate) !== expectedUnitRate ? (
                                 <button
                                   type="button"
@@ -1284,22 +1339,64 @@ export function DynamicBillBuilder({
                                 </button>
                               ) : null}
                             </div>
-                            <div className={WRAP_CLS}>
+                            <div
+                              className={`${WRAP_CLS} ${
+                                electricityRateInvalid
+                                  ? "border-status-overdue-text"
+                                  : ""
+                              }`}
+                            >
                               <span className="border-r border-border bg-canvas px-2 font-mono text-xs text-muted">
                                 ₱
                               </span>
                               <input
                                 id="elec-rate"
                                 type="number"
-                                min="0"
+                                min="0.0001"
                                 step="0.0001"
                                 required={!isPendingMeter}
                                 disabled={isPending || isPendingMeter}
                                 value={isPendingMeter ? "" : kwhRate}
-                                onChange={(e) => setKwhRate(e.target.value)}
-                                className="h-full w-full bg-transparent px-2 font-mono text-xs text-ink tabular-nums focus:outline-none"
+                                onChange={(e) => {
+                                  setKwhRate(e.target.value);
+                                  setRateSavedNotice(null);
+                                }}
+                                placeholder={`Enter ₱/kWh for ${billingMonthKey}`}
+                                className="h-full w-full bg-transparent px-2 font-mono text-xs text-ink tabular-nums placeholder:font-sans placeholder:text-muted/65 focus:outline-none"
                               />
                             </div>
+                            {!isPendingMeter && !hasExplicitMonthRate ? (
+                              <div className="mt-1.5 space-y-1">
+                                <span className="inline-flex items-center rounded-md border border-status-pending-text/25 bg-status-pending-bg px-2 py-0.5 text-[10px] font-semibold text-status-pending-text">
+                                  No power rate set for {billingMonthKey}
+                                </span>
+                                {resolvedMonthlyRate.referenceRate !== null &&
+                                resolvedMonthlyRate.referenceMonth ? (
+                                  <p className="font-mono text-[10px] text-muted tabular-nums">
+                                    Previous month (
+                                    {resolvedMonthlyRate.referenceMonth}):{" "}
+                                    {formatKwhRate(
+                                      resolvedMonthlyRate.referenceRate
+                                    )}
+                                  </p>
+                                ) : null}
+                                {Number(kwhRate) > 0 ? (
+                                  <button
+                                    type="button"
+                                    disabled={savingMonthRate}
+                                    onClick={handleSaveMonthRateInline}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F6D67] underline underline-offset-2 hover:text-[#1B2633] disabled:opacity-60"
+                                  >
+                                    Save rate for {billingMonthKey}
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            {rateSavedNotice ? (
+                              <p className="mt-1 text-[10px] font-medium text-[#0F6D67]">
+                                {rateSavedNotice}
+                              </p>
+                            ) : null}
                           </div>
 
                           <div className="space-y-1">
@@ -1625,7 +1722,7 @@ export function DynamicBillBuilder({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Payment instructions or remarks..."
-                    className="w-full rounded-md border border-[#C8C2B6] bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+                    className="w-full rounded-md border border-[#CBD5DC] bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -1813,6 +1910,7 @@ export function DynamicBillBuilder({
                     disabled={
                       isPending ||
                       electricityReadingInvalid ||
+                      electricityRateInvalid ||
                       previewItems.length === 0
                     }
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-60"

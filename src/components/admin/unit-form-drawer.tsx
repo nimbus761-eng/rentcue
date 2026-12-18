@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { AlertCircle, Loader2, X } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import { createUnitAction } from "@/app/actions/units";
 import { formatKwhRate } from "@/lib/format";
 import type { UnitBillingMode } from "@/types/database";
@@ -12,7 +13,7 @@ interface UnitFormDrawerProps {
   onClose: () => void;
   rentees: RenteeSummary[];
   assignedRenteeMap: Record<string, string[]>;
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
 }
 
 export function UnitFormDrawer({
@@ -33,6 +34,7 @@ export function UnitFormDrawer({
   const [renteeId, setRenteeId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   if (!isOpen) return null;
 
@@ -53,24 +55,29 @@ export function UnitFormDrawer({
     setError(null);
 
     startTransition(async () => {
-      const result = await createUnitAction({
-        unit_code: unitCode,
-        base_monthly_rent: baseRent === "" ? 0 : Number(baseRent),
-        rent_billing_mode: rentBillingMode,
-        prepaid_rent_held: prepaidHeld === "" ? 0 : Number(prepaidHeld),
-        security_deposit_held: depositHeld === "" ? 0 : Number(depositHeld),
-        default_kwh_rate: kwhRate.trim() === "" ? null : Number(kwhRate),
-        last_electric_reading: meterReading === "" ? 0 : Number(meterReading),
-        rentee_id: renteeId || null,
-      });
+      showLoading("Saving unit…", "Adding unit to your portfolio");
+      try {
+        const result = await createUnitAction({
+          unit_code: unitCode,
+          base_monthly_rent: baseRent === "" ? 0 : Number(baseRent),
+          rent_billing_mode: rentBillingMode,
+          prepaid_rent_held: prepaidHeld === "" ? 0 : Number(prepaidHeld),
+          security_deposit_held: depositHeld === "" ? 0 : Number(depositHeld),
+          default_kwh_rate: kwhRate.trim() === "" ? null : Number(kwhRate),
+          last_electric_reading: meterReading === "" ? 0 : Number(meterReading),
+          rentee_id: renteeId || null,
+        });
 
-      if (!result.ok) {
-        setError(result.error);
-        return;
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+
+        resetForm();
+        onClose();
+      } finally {
+        hideLoading();
       }
-
-      resetForm();
-      onClose();
     });
   }
 
@@ -120,7 +127,7 @@ export function UnitFormDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-code"
-              className="block text-xs font-semibold text-[#16211E]"
+              className="block text-xs font-semibold text-[#1B2633]"
             >
               Unit Code / Name
             </label>
@@ -132,19 +139,19 @@ export function UnitFormDrawer({
               value={unitCode}
               onChange={(e) => setUnitCode(e.target.value)}
               placeholder="e.g. Unit 101"
-              className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 text-sm text-[#16211E] placeholder:text-[#5C6662]/70 focus:border-[#C6532D] focus:ring-1 focus:ring-accent focus:outline-none"
+              className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 text-sm text-[#1B2633] placeholder:text-[#4B5D6B]/70 focus:border-[#158A82] focus:ring-1 focus:ring-accent focus:outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-rent"
-              className="block text-xs font-semibold text-[#16211E]"
+              className="block text-xs font-semibold text-[#1B2633]"
             >
               Base Monthly Rent
             </label>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
-              <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2.5 font-mono text-xs font-semibold text-[#5C6662]">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
+              <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2.5 font-mono text-xs font-semibold text-[#4B5D6B]">
                 ₱
               </span>
               <input
@@ -157,7 +164,7 @@ export function UnitFormDrawer({
                 value={baseRent}
                 onChange={(e) => setBaseRent(e.target.value)}
                 placeholder="12500.00"
-                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#16211E] tabular-nums placeholder:text-[#5C6662]/70 focus:outline-none"
+                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#1B2633] tabular-nums placeholder:text-[#4B5D6B]/70 focus:outline-none"
               />
             </div>
           </div>
@@ -165,12 +172,12 @@ export function UnitFormDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-kwh"
-              className="block text-xs font-medium text-[#5C6662]"
+              className="block text-xs font-medium text-[#4B5D6B]"
             >
               Rate Override (Optional)
             </label>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
-              <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2 font-mono text-xs font-semibold text-[#5C6662]">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
+              <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-xs font-semibold text-[#4B5D6B]">
                 ₱
               </span>
               <input
@@ -181,8 +188,12 @@ export function UnitFormDrawer({
                 disabled={isPending}
                 value={kwhRate}
                 onChange={(e) => setKwhRate(e.target.value)}
-                placeholder={`Global (${formatKwhRate(latestGlobalRate)})`}
-                className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#16211E] tabular-nums placeholder:font-sans placeholder:text-[#5C6662]/70 focus:outline-none"
+                placeholder={
+              latestGlobalRate !== null
+                ? `Global (${formatKwhRate(latestGlobalRate)})`
+                : "Inherit monthly rate"
+            }
+                className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#1B2633] tabular-nums placeholder:font-sans placeholder:text-[#4B5D6B]/70 focus:outline-none"
               />
             </div>
           </div>
@@ -190,11 +201,11 @@ export function UnitFormDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-meter"
-              className="block text-xs font-semibold text-[#16211E]"
+              className="block text-xs font-semibold text-[#1B2633]"
             >
               Starting Meter
             </label>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
               <input
                 id="new-unit-meter"
                 type="number"
@@ -205,9 +216,9 @@ export function UnitFormDrawer({
                 value={meterReading}
                 onChange={(e) => setMeterReading(e.target.value)}
                 placeholder="0.00"
-                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#16211E] tabular-nums placeholder:text-[#5C6662]/70 focus:outline-none"
+                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#1B2633] tabular-nums placeholder:text-[#4B5D6B]/70 focus:outline-none"
               />
-              <span className="flex h-full items-center border-l border-[#DCD6CA] bg-[#F7F5F0] px-2.5 font-mono text-[11px] text-[#5C6662]">
+              <span className="flex h-full items-center border-l border-[#CBD5DC] bg-[#FFFFFF] px-2.5 font-mono text-[11px] text-[#4B5D6B]">
                 kWh
               </span>
             </div>
@@ -283,12 +294,12 @@ export function UnitFormDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-prepaid"
-              className="block text-xs font-medium text-[#5C6662]"
+              className="block text-xs font-medium text-[#4B5D6B]"
             >
               Prepaid Rent Held (₱)
             </label>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
-              <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2.5 font-mono text-xs font-semibold text-[#5C6662]">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
+              <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2.5 font-mono text-xs font-semibold text-[#4B5D6B]">
                 ₱
               </span>
               <input
@@ -300,7 +311,7 @@ export function UnitFormDrawer({
                 value={prepaidHeld}
                 onChange={(e) => setPrepaidHeld(e.target.value)}
                 placeholder="0.00"
-                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#16211E] tabular-nums placeholder:text-[#5C6662]/70 focus:outline-none"
+                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#1B2633] tabular-nums placeholder:text-[#4B5D6B]/70 focus:outline-none"
               />
             </div>
           </div>
@@ -308,12 +319,12 @@ export function UnitFormDrawer({
           <div className="space-y-1.5">
             <label
               htmlFor="new-unit-deposit"
-              className="block text-xs font-medium text-[#5C6662]"
+              className="block text-xs font-medium text-[#4B5D6B]"
             >
               Security Deposit Held (Optional)
             </label>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
-              <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2.5 font-mono text-xs font-semibold text-[#5C6662]">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
+              <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2.5 font-mono text-xs font-semibold text-[#4B5D6B]">
                 ₱
               </span>
               <input
@@ -325,7 +336,7 @@ export function UnitFormDrawer({
                 value={depositHeld}
                 onChange={(e) => setDepositHeld(e.target.value)}
                 placeholder="0.00"
-                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#16211E] tabular-nums placeholder:text-[#5C6662]/70 focus:outline-none"
+                className="h-full w-full bg-transparent px-3 font-mono text-sm text-[#1B2633] tabular-nums placeholder:text-[#4B5D6B]/70 focus:outline-none"
               />
             </div>
           </div>

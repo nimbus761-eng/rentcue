@@ -16,7 +16,14 @@ export const PAYMENT_METHODS = [
 export type PaymentMethodOption = (typeof PAYMENT_METHODS)[number];
 
 export function roundCurrency(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function computeKwhAmount(consumption: number, ratePerKwh: number): number {
+  if (!Number.isFinite(consumption) || !Number.isFinite(ratePerKwh)) return 0;
+  const kwhHundredths = Math.round((consumption + Number.EPSILON) * 100);
+  return roundCurrency((kwhHundredths * ratePerKwh) / 100);
 }
 
 export function getManilaTodayDateString(now: Date = new Date()): string {
@@ -226,43 +233,50 @@ export function formatBillingMonthLabel(billingMonth: string): string {
 }
 
 export interface ResolvedMonthlyRate {
-  rate: number;
+  /** Exact saved rate for the requested billingMonth, or null if not set. */
+  rate: number | null;
+  /** True when the requested billingMonth has no saved rate of its own. */
   isFallback: boolean;
+  /** Exact matched billingMonth when set, otherwise null. */
   matchedMonth: string | null;
+  /** Most recent prior/latest saved rate strictly as a read-only reference hint. */
+  referenceRate: number | null;
+  referenceMonth: string | null;
 }
 
 export function resolveRateForBillingMonth(
   billingMonth: string,
-  schedule: Pick<UtilityRate, "billing_month" | "rate_per_kwh">[],
-  fallbackRate = 12.5
+  schedule: Pick<UtilityRate, "billing_month" | "rate_per_kwh">[]
 ): ResolvedMonthlyRate {
   const exact = schedule.find((r) => r.billing_month === billingMonth);
+  const sortedDesc = [...schedule].sort((a, b) =>
+    b.billing_month.localeCompare(a.billing_month)
+  );
+  const prior =
+    sortedDesc.find((r) => r.billing_month < billingMonth) ??
+    sortedDesc.find((r) => r.billing_month !== billingMonth) ??
+    null;
+
   if (exact) {
     return {
       rate: Number(exact.rate_per_kwh),
       isFallback: false,
       matchedMonth: exact.billing_month,
+      referenceRate: prior ? Number(prior.rate_per_kwh) : null,
+      referenceMonth: prior ? prior.billing_month : null,
     };
   }
 
-  // Fallback to most recent logged month (preferring <= billingMonth, else latest overall)
-  const sortedDesc = [...schedule].sort((a, b) =>
-    b.billing_month.localeCompare(a.billing_month)
-  );
-  const prior = sortedDesc.find((r) => r.billing_month <= billingMonth);
-  const chosen = prior ?? sortedDesc[0] ?? null;
-
-  if (chosen) {
-    return {
-      rate: Number(chosen.rate_per_kwh),
-      isFallback: true,
-      matchedMonth: chosen.billing_month,
-    };
-  }
+  const reference =
+    sortedDesc.find((r) => r.billing_month <= billingMonth) ??
+    sortedDesc[0] ??
+    null;
 
   return {
-    rate: fallbackRate,
+    rate: null,
     isFallback: true,
     matchedMonth: null,
+    referenceRate: reference ? Number(reference.rate_per_kwh) : null,
+    referenceMonth: reference ? reference.billing_month : null,
   };
 }

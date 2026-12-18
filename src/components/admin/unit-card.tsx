@@ -29,7 +29,7 @@ import {
 interface UnitCardProps {
   unit: UnitWithDetails;
   rentees: RenteeSummary[];
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
 }
 
 export function UnitCard({ unit, rentees, latestGlobalRate }: UnitCardProps) {
@@ -184,7 +184,11 @@ export function UnitCard({ unit, rentees, latestGlobalRate }: UnitCardProps) {
             {unit.default_kwh_rate !== null ? "Unit Rate Override" : "Power Rate"}
           </p>
           <p className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
-            {formatKwhRate(unit.default_kwh_rate ?? latestGlobalRate)}
+            {unit.default_kwh_rate !== null
+              ? formatKwhRate(unit.default_kwh_rate)
+              : latestGlobalRate !== null
+                ? formatKwhRate(latestGlobalRate)
+                : "Not set"}
           </p>
           {unit.default_kwh_rate === null ? (
             <p className="mt-0.5 text-[10px] text-muted">

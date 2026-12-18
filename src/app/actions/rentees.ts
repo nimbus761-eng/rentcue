@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { hashTenantPasscode } from "@/lib/auth/passcode";
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireOwner } from "@/lib/auth/require-owner";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult } from "./units";
 
@@ -55,16 +55,16 @@ export type CreateRenteeAccountInput = z.input<
 >;
 
 function revalidateRenteeViews() {
-  revalidatePath("/admin");
-  revalidatePath("/admin/rentees");
-  revalidatePath("/admin/billing");
+  revalidatePath("/owner");
+  revalidatePath("/owner/rentees");
+  revalidatePath("/owner/billing");
   revalidatePath("/portal");
 }
 
 export async function createRenteeAccountAction(
   input: CreateRenteeAccountInput
 ): Promise<ActionResult<{ id: string; fullName: string }>> {
-  await requireAdmin();
+  const { user } = await requireOwner();
 
   const parsed = createRenteeAccountSchema.safeParse(input);
   if (!parsed.success) {
@@ -108,6 +108,7 @@ export async function createRenteeAccountAction(
       .from("units")
       .select("id")
       .eq("id", unitId)
+      .eq("owner_id", user.id)
       .maybeSingle();
 
     if (unitCheckError || !unit) {
@@ -147,7 +148,9 @@ export async function createRenteeAccountAction(
       full_name: fullName,
       email: internalEmail,
       phone,
-      role: "rentee",
+      role: "tenant",
+      status: "active",
+      owner_id: user.id,
       is_active: true,
       passcode_hash: passcodeHash,
     });
@@ -179,7 +182,8 @@ export async function createRenteeAccountAction(
     const { error: unitAssignError } = await adminSupabase
       .from("units")
       .update({ rentee_id: newUserId })
-      .eq("id", unitId);
+      .eq("id", unitId)
+      .eq("owner_id", user.id);
 
     if (unitAssignError) {
       console.error(
@@ -209,7 +213,7 @@ export async function resetRenteePasswordAction(
   renteeId: string,
   newPassword: string
 ): Promise<ActionResult> {
-  await requireAdmin();
+  const { user } = await requireOwner();
 
   const parsed = resetRenteePasswordSchema.safeParse({ renteeId, newPassword });
   if (!parsed.success) {
@@ -224,12 +228,17 @@ export async function resetRenteePasswordAction(
 
   const { data: targetProfile, error: lookupError } = await adminSupabase
     .from("profiles")
-    .select("id, role, passcode_hash")
+    .select("id, role, owner_id, passcode_hash")
     .eq("id", parsed.data.renteeId)
     .maybeSingle();
 
-  if (lookupError || !targetProfile || targetProfile.role !== "rentee") {
-    return { ok: false, error: "Rentee account could not be found." };
+  if (
+    lookupError ||
+    !targetProfile ||
+    targetProfile.role !== "tenant" ||
+    targetProfile.owner_id !== user.id
+  ) {
+    return { ok: false, error: "Tenant account could not be found." };
   }
 
   // Ensure the new passcode is not already used by another profile
@@ -299,7 +308,7 @@ export async function toggleRenteeStatusAction(
   isActive: boolean,
   unassignUnit = false
 ): Promise<ActionResult> {
-  await requireAdmin();
+  const { user } = await requireOwner();
 
   const parsed = toggleRenteeStatusSchema.safeParse({
     renteeId,
@@ -318,17 +327,25 @@ export async function toggleRenteeStatusAction(
 
   const { data: targetProfile, error: lookupError } = await adminSupabase
     .from("profiles")
-    .select("id, role")
+    .select("id, role, owner_id")
     .eq("id", parsed.data.renteeId)
     .maybeSingle();
 
-  if (lookupError || !targetProfile || targetProfile.role !== "rentee") {
-    return { ok: false, error: "Rentee account could not be found." };
+  if (
+    lookupError ||
+    !targetProfile ||
+    targetProfile.role !== "tenant" ||
+    targetProfile.owner_id !== user.id
+  ) {
+    return { ok: false, error: "Tenant account could not be found." };
   }
 
   const { error: updateError } = await adminSupabase
     .from("profiles")
-    .update({ is_active: parsed.data.isActive })
+    .update({
+      is_active: parsed.data.isActive,
+      status: parsed.data.isActive ? "active" : "suspended",
+    })
     .eq("id", parsed.data.renteeId);
 
   if (updateError) {
@@ -344,7 +361,8 @@ export async function toggleRenteeStatusAction(
     const { error: unassignError } = await adminSupabase
       .from("units")
       .update({ rentee_id: null })
-      .eq("rentee_id", parsed.data.renteeId);
+      .eq("rentee_id", parsed.data.renteeId)
+      .eq("owner_id", user.id);
 
     if (unassignError) {
       console.error(
@@ -417,7 +435,7 @@ export type UpdateRenteeInput = z.input<typeof updateRenteeSchema>;
 export async function updateRenteeAction(
   input: UpdateRenteeInput
 ): Promise<ActionResult> {
-  await requireAdmin();
+  const { user } = await requireOwner();
 
   const parsed = updateRenteeSchema.safeParse(input);
   if (!parsed.success) {
@@ -433,12 +451,17 @@ export async function updateRenteeAction(
 
   const { data: targetProfile, error: lookupError } = await adminSupabase
     .from("profiles")
-    .select("id, role, passcode_hash")
+    .select("id, role, owner_id, passcode_hash")
     .eq("id", renteeId)
     .maybeSingle();
 
-  if (lookupError || !targetProfile || targetProfile.role !== "rentee") {
-    return { ok: false, error: "Rentee account could not be found." };
+  if (
+    lookupError ||
+    !targetProfile ||
+    targetProfile.role !== "tenant" ||
+    targetProfile.owner_id !== user.id
+  ) {
+    return { ok: false, error: "Tenant account could not be found." };
   }
 
   if (unitId) {
@@ -446,6 +469,7 @@ export async function updateRenteeAction(
       .from("units")
       .select("id")
       .eq("id", unitId)
+      .eq("owner_id", user.id)
       .maybeSingle();
 
     if (unitCheckError || !unitRow) {
@@ -482,11 +506,13 @@ export async function updateRenteeAction(
     full_name: string;
     phone: string | null;
     is_active: boolean;
+    status: "active" | "suspended";
     passcode_hash?: string;
   } = {
     full_name: fullName,
     phone,
     is_active: isActive,
+    status: isActive ? "active" : "suspended",
   };
 
   if (nextPasscodeHash !== undefined) {
@@ -538,7 +564,8 @@ export async function updateRenteeAction(
   const { data: currentUnits } = await adminSupabase
     .from("units")
     .select("id")
-    .eq("rentee_id", renteeId);
+    .eq("rentee_id", renteeId)
+    .eq("owner_id", user.id);
 
   const previouslyAssignedIds = (currentUnits ?? []).map((u) => u.id);
   const toClear = previouslyAssignedIds.filter((id) => id !== unitId);
@@ -562,7 +589,8 @@ export async function updateRenteeAction(
     const { error: assignErr } = await adminSupabase
       .from("units")
       .update({ rentee_id: renteeId })
-      .eq("id", unitId);
+      .eq("id", unitId)
+      .eq("owner_id", user.id);
 
     if (assignErr) {
       console.error(
@@ -585,7 +613,7 @@ export async function updateRenteeAction(
 export async function deleteRenteeAction(
   renteeId: string
 ): Promise<ActionResult> {
-  await requireAdmin();
+  const { user } = await requireOwner();
 
   const parsed = deleteRenteeSchema.safeParse({ renteeId });
   if (!parsed.success) {
@@ -596,12 +624,17 @@ export async function deleteRenteeAction(
 
   const { data: targetProfile, error: lookupError } = await adminSupabase
     .from("profiles")
-    .select("id, role, full_name")
+    .select("id, role, owner_id, full_name")
     .eq("id", parsed.data.renteeId)
     .maybeSingle();
 
-  if (lookupError || !targetProfile || targetProfile.role !== "rentee") {
-    return { ok: false, error: "Rentee account could not be found." };
+  if (
+    lookupError ||
+    !targetProfile ||
+    targetProfile.role !== "tenant" ||
+    targetProfile.owner_id !== user.id
+  ) {
+    return { ok: false, error: "Tenant account could not be found." };
   }
 
   const [invoicesCheck, paymentsCheck] = await Promise.all([
@@ -630,7 +663,8 @@ export async function deleteRenteeAction(
   await adminSupabase
     .from("units")
     .update({ rentee_id: null })
-    .eq("rentee_id", parsed.data.renteeId);
+    .eq("rentee_id", parsed.data.renteeId)
+    .eq("owner_id", user.id);
 
   const { error: profileDeleteError } = await adminSupabase
     .from("profiles")

@@ -10,10 +10,10 @@ async function LegacyLoginRedirect({
   const rawError = Array.isArray(params.error) ? params.error[0] : params.error;
 
   if (rawError) {
-    redirect(`/?error=${encodeURIComponent(rawError)}`);
+    redirect(`/portal/login?error=${encodeURIComponent(rawError)}`);
   }
 
-  redirect("/");
+  redirect("/portal/login");
 }
 
 export default function LegacyLoginPage({

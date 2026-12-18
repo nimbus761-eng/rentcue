@@ -1,4 +1,4 @@
-import { roundCurrency } from "@/lib/billing-utils";
+import { getManilaTodayDateString, roundCurrency } from "@/lib/billing-utils";
 import type { InvoiceStatus } from "@/types/database";
 
 export interface EffectiveInvoiceItemLike {
@@ -38,7 +38,7 @@ export function getItemRemainingAmount(
 export function isLineItemOverdue(
   item: EffectiveInvoiceItemLike,
   invoiceDueDate: string,
-  todayStr: string = new Date().toISOString().slice(0, 10)
+  todayStr: string = getManilaTodayDateString()
 ): boolean {
   if (item.is_paid || item.is_pending_meter) return false;
   const remaining = getItemRemainingAmount(item);
@@ -49,7 +49,7 @@ export function isLineItemOverdue(
 
 export function getEffectiveInvoiceState(
   invoice: EffectiveInvoiceLike,
-  todayStr: string = new Date().toISOString().slice(0, 10)
+  todayStr: string = getManilaTodayDateString()
 ): EffectiveInvoiceState {
   if (invoice.status === "draft") {
     return {
