@@ -45,7 +45,7 @@ import type { InvoiceWithDetails } from "./types";
 interface InvoiceLedgerProps {
   invoices: InvoiceWithDetails[];
   monthlyRates: UtilityRate[];
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
   todayStr: string;
   onCreateNew?: () => void;
 }
@@ -155,14 +155,14 @@ export function InvoiceLedger({
     const statementMonth = invoice.billing_period_start.slice(0, 7);
     const matched = resolveRateForBillingMonth(
       statementMonth,
-      monthlyRates,
-      latestGlobalRate
+      monthlyRates
     );
-    const rateSourceLabel = !matched.isFallback
-      ? `Pre-filled from ${formatBillingMonthLabel(statementMonth)} rate`
-      : matched.matchedMonth
-        ? `Fallback from ${formatBillingMonthLabel(matched.matchedMonth)} rate`
-        : "Using default baseline rate";
+    const rateSourceLabel =
+      matched.rate !== null
+        ? `Pre-filled from ${formatBillingMonthLabel(statementMonth)} rate`
+        : matched.referenceRate !== null && matched.referenceMonth
+          ? `No rate set for ${formatBillingMonthLabel(statementMonth)} (Ref: ${matched.referenceMonth} ₱${matched.referenceRate.toFixed(2)}/kWh)`
+          : `No power rate set for ${formatBillingMonthLabel(statementMonth)} — enter ₱/kWh`;
 
     setMeterDraft({
       invoiceId: invoice.id,
@@ -176,7 +176,7 @@ export function InvoiceLedger({
         "",
       currReadingDate: todayStr,
       consumption: "",
-      unitRate: String(matched.rate),
+      unitRate: matched.rate !== null ? String(matched.rate) : "",
       dueDate: item.due_date ?? invoice.due_date,
       rateSourceLabel,
     });

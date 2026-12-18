@@ -12,6 +12,7 @@ import {
   Loader2,
   X,
 } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import { createRenteeAccountAction } from "@/app/actions/rentees";
 import {
   buildPasscodeShareText,
@@ -49,6 +50,7 @@ export function CreateRenteeForm({
     null
   );
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   if (!isOpen && !provisioned) return null;
 
@@ -97,29 +99,34 @@ export function CreateRenteeForm({
     const submittedUnitCode = selectedUnitCode;
 
     startTransition(async () => {
-      const result = await createRenteeAccountAction({
-        fullName,
-        password: submittedPassword,
-        phone: phone || null,
-        unitId: unitId || null,
-      });
+      showLoading("Creating tenant…", "Provisioning portal access credentials");
+      try {
+        const result = await createRenteeAccountAction({
+          fullName,
+          password: submittedPassword,
+          phone: phone || null,
+          unitId: unitId || null,
+        });
 
-      if (!result.ok) {
-        setError(result.error);
-        return;
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+
+        setProvisioned({
+          fullName: result.data?.fullName ?? fullName.trim(),
+          password: submittedPassword,
+          unitCode: submittedUnitCode,
+          note: result.message,
+        });
+
+        setFullName("");
+        setPhone("");
+        setUnitId("");
+        setPassword("");
+      } finally {
+        hideLoading();
       }
-
-      setProvisioned({
-        fullName: result.data?.fullName ?? fullName.trim(),
-        password: submittedPassword,
-        unitCode: submittedUnitCode,
-        note: result.message,
-      });
-
-      setFullName("");
-      setPhone("");
-      setUnitId("");
-      setPassword("");
     });
   }
 

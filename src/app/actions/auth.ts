@@ -24,10 +24,36 @@ const tenantPasscodeSchema = z.object({
     .max(128, "Invalid access password."),
 });
 
-const adminLoginSchema = z.object({
+const emailPasswordLoginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address."),
   password: z.string().min(1, "Please enter your password."),
 });
+
+const ownerRegisterSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, "Full name must be at least 2 characters.")
+      .max(120, "Full name must be 120 characters or fewer."),
+    businessName: z
+      .string()
+      .trim()
+      .max(120, "Property / business name must be 120 characters or fewer.")
+      .optional()
+      .nullable()
+      .transform((val) => (!val ? null : val)),
+    email: z.string().trim().toLowerCase().email("Please enter a valid email address."),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128, "Password must be 128 characters or fewer."),
+    confirmPassword: z.string().min(1, "Please confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match.",
+  });
 
 const updateOwnPasswordSchema = z
   .object({
@@ -49,7 +75,7 @@ const updateOwnPasswordSchema = z
 const GENERIC_AUTH_ERROR = "Invalid email or password.";
 const INVALID_PASSCODE_ERROR = "Invalid access password.";
 const DISABLED_ACCOUNT_ERROR =
-  "Your account has been disabled. Please contact your property administrator.";
+  "Your account has been suspended or disabled. Please contact your administrator.";
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,9 +100,9 @@ export async function tenantPasscodeLoginAction(
 
   const { data: profile, error: lookupError } = await adminSupabase
     .from("profiles")
-    .select("id, email, role, is_active")
+    .select("id, email, role, status, is_active")
     .eq("passcode_hash", passcodeHash)
-    .eq("role", "rentee")
+    .eq("role", "tenant")
     .maybeSingle();
 
   if (lookupError) {
@@ -89,9 +115,14 @@ export async function tenantPasscodeLoginAction(
     return { error: INVALID_PASSCODE_ERROR };
   }
 
-  if (!profile || !profile.is_active) {
+  if (!profile) {
     await delay(400);
     return { error: INVALID_PASSCODE_ERROR };
+  }
+
+  if (profile.status !== "active" || !profile.is_active) {
+    await delay(400);
+    return { error: DISABLED_ACCOUNT_ERROR };
   }
 
   const supabase = await createServerSupabase();
@@ -104,7 +135,7 @@ export async function tenantPasscodeLoginAction(
     if (signInError?.code === "email_provider_disabled") {
       return {
         error:
-          "Portal login is temporarily unavailable. Please contact your property administrator.",
+          "Portal login is temporarily unavailable. Please contact your property owner.",
       };
     }
     await delay(400);
@@ -114,10 +145,202 @@ export async function tenantPasscodeLoginAction(
   redirect("/portal");
 }
 
+export async function ownerLoginAction(
+  formData: FormData
+): Promise<LoginActionState> {
+  const parsed = emailPasswordLoginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Please enter a valid email and password.",
+    };
+  }
+
+  const supabase = await createServerSupabase();
+
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  if (error || !data.user) {
+    if (error?.code === "email_provider_disabled") {
+      return {
+        error:
+          "Email sign-in is disabled in Supabase. Enable the Email provider in Supabase Dashboard.",
+      };
+    }
+    if (error?.code === "email_not_confirmed") {
+      return {
+        error:
+          "This email address has not been confirmed yet. Please check your inbox or contact support.",
+      };
+    }
+    return { error: GENERIC_AUTH_ERROR };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, status, is_active")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    await supabase.auth.signOut();
+    return {
+      error: "Unable to verify your owner profile. Please contact support.",
+    };
+  }
+
+  if (profile.role !== "owner") {
+    await supabase.auth.signOut();
+    return {
+      error:
+        "This sign-in is for property owner accounts only. Please use your designated login portal.",
+    };
+  }
+
+  // Owner role: pending, rejected, or suspended owners go to /owner/pending
+  if (profile.status !== "active" || !profile.is_active) {
+    redirect("/owner/pending");
+  }
+
+  redirect("/owner");
+}
+
+export async function registerOwnerAction(
+  formData: FormData
+): Promise<LoginActionState> {
+  const parsed = ownerRegisterSchema.safeParse({
+    fullName: formData.get("fullName"),
+    businessName: formData.get("businessName"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        "Please check your registration details.",
+    };
+  }
+
+  const adminSupabase = createAdminClient();
+
+  // Check if platform registrations are currently open
+  const { data: settings } = await adminSupabase
+    .from("system_settings")
+    .select("registrations_open")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (settings && !settings.registrations_open) {
+    return {
+      error:
+        "New owner registrations are temporarily paused by the platform administrator. Please try again later.",
+    };
+  }
+
+  const { fullName, businessName, email, password } = parsed.data;
+
+  // Check if an account with this email already exists in profiles
+  const { data: existingProfile } = await adminSupabase
+    .from("profiles")
+    .select("id")
+    .eq("email", email)
+    .maybeSingle();
+
+  if (existingProfile) {
+    return {
+      error: "An account with this email address already exists. Please sign in instead.",
+    };
+  }
+
+  const { data: createdAuth, error: createUserError } =
+    await adminSupabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, business_name: businessName },
+    });
+
+  if (createUserError || !createdAuth.user) {
+    console.error(
+      "[auth] registerOwnerAction createUser failed:",
+      createUserError?.status,
+      createUserError?.message
+    );
+    const msg = createUserError?.message?.toLowerCase() ?? "";
+    if (msg.includes("already") || msg.includes("registered")) {
+      return {
+        error: "An account with this email address already exists. Please sign in instead.",
+      };
+    }
+    return {
+      error:
+        createUserError?.message ??
+        "Unable to create your owner account right now. Please try again.",
+    };
+  }
+
+  const newUserId = createdAuth.user.id;
+
+  const { error: profileError } = await adminSupabase.from("profiles").upsert(
+    {
+      id: newUserId,
+      full_name: fullName,
+      business_name: businessName,
+      email,
+      role: "owner",
+      status: "pending",
+      is_active: true,
+    },
+    { onConflict: "id" }
+  );
+
+  if (profileError) {
+    console.error(
+      "[auth] registerOwnerAction profile insert failed, rolling back auth user:",
+      profileError.code,
+      profileError.message
+    );
+    await adminSupabase.auth.admin.deleteUser(newUserId);
+    return {
+      error: "Failed to provision your owner profile. Please try again.",
+    };
+  }
+
+  const supabase = await createServerSupabase();
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (signInError) {
+    console.error(
+      "[auth] registerOwnerAction auto sign-in failed:",
+      signInError.code,
+      signInError.message
+    );
+    redirect("/owner/login");
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/owners");
+  redirect("/owner/pending");
+}
+
 export async function adminLoginAction(
   formData: FormData
 ): Promise<LoginActionState> {
-  const parsed = adminLoginSchema.safeParse({
+  const parsed = emailPasswordLoginSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
   });
@@ -150,14 +373,14 @@ export async function adminLoginAction(
     if (error?.code === "email_provider_disabled") {
       return {
         error:
-          "Email sign-in is disabled in Supabase. Enable the Email provider in Supabase Dashboard → Authentication → Sign In / Providers.",
+          "Email sign-in is disabled in Supabase. Enable the Email provider in Supabase Dashboard.",
       };
     }
 
     if (error?.code === "email_not_confirmed") {
       return {
         error:
-          "This email address has not been confirmed yet. Confirm the user in Supabase Dashboard → Authentication → Users.",
+          "This email address has not been confirmed yet. Confirm the user in Supabase Dashboard.",
       };
     }
 
@@ -166,65 +389,63 @@ export async function adminLoginAction(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, is_active")
+    .select("role, status, is_active")
     .eq("id", data.user.id)
     .maybeSingle();
 
-  if (profileError) {
-    console.error(
-      "[auth] Failed to fetch profile from public.profiles:",
-      profileError.code,
-      profileError.message
-    );
+  if (profileError || !profile) {
     await supabase.auth.signOut();
     return {
-      error:
-        "Signed in, but unable to read your profile from the database. Check server logs and table permissions.",
+      error: "Unable to verify administrator profile.",
     };
-  }
-
-  if (!profile) {
-    console.error(
-      "[auth] Authenticated user has no row in public.profiles:",
-      data.user.id,
-      data.user.email
-    );
-    await supabase.auth.signOut();
-    return {
-      error:
-        "Your account has no profile record in public.profiles yet. Please provision your profile row.",
-    };
-  }
-
-  if (!profile.is_active) {
-    await supabase.auth.signOut();
-    return { error: DISABLED_ACCOUNT_ERROR };
   }
 
   if (profile.role !== "admin") {
-    redirect("/portal");
+    await supabase.auth.signOut();
+    return {
+      error:
+        "This sign-in is restricted to platform Super Administrators. Property owners should sign in at /owner/login.",
+    };
+  }
+
+  if (profile.status !== "active" || !profile.is_active) {
+    await supabase.auth.signOut();
+    return { error: DISABLED_ACCOUNT_ERROR };
   }
 
   redirect("/admin");
 }
 
-export async function logoutAction(): Promise<void> {
+const ALLOWED_LOGOUT_REDIRECTS = new Set([
+  "/portal/login",
+  "/owner/login",
+  "/admin/login",
+]);
+
+export async function logoutAction(redirectTo?: string): Promise<void> {
   const supabase = await createServerSupabase();
-  let redirectTarget = "/";
+  let redirectTarget =
+    redirectTo && ALLOWED_LOGOUT_REDIRECTS.has(redirectTo)
+      ? redirectTo
+      : "/portal/login";
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (!redirectTo || !ALLOWED_LOGOUT_REDIRECTS.has(redirectTo)) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
 
-    if (profile?.role === "admin") {
-      redirectTarget = "/admin/login";
+      if (profile?.role === "admin") {
+        redirectTarget = "/admin/login";
+      } else if (profile?.role === "owner") {
+        redirectTarget = "/owner/login";
+      }
     }
   }
 
@@ -262,11 +483,11 @@ export async function updateOwnPasswordAction(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, is_active")
+    .select("role, status, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || !profile.is_active) {
+  if (!profile || profile.status !== "active" || !profile.is_active) {
     return {
       error: "Your account is currently disabled.",
     };
@@ -274,7 +495,7 @@ export async function updateOwnPasswordAction(
 
   const newPassword = parsed.data.newPassword;
 
-  if (profile.role === "rentee") {
+  if (profile.role === "tenant") {
     const adminSupabase = createAdminClient();
     const nextPasscodeHash = hashTenantPasscode(newPassword);
 
@@ -432,12 +653,11 @@ export async function updateOwnPhoneAction(
       updateError.message
     );
     return {
-      error:
-        "Unable to save your phone number. Ensure migration 007_rentee_phone_self_update.sql has been applied.",
+      error: "Unable to save your phone number right now.",
     };
   }
 
   revalidatePath("/portal");
-  revalidatePath("/admin/rentees");
+  revalidatePath("/owner/rentees");
   return { success: true, phone: parsed.data.phone };
 }

@@ -141,7 +141,7 @@ async function PortalContent() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/");
+    redirect("/portal/login");
   }
 
   const todayStr = getManilaTodayDateString();
@@ -164,6 +164,7 @@ async function PortalContent() {
       .select(
         `
         id,
+        owner_id,
         invoice_number,
         unit_id,
         rentee_id,
@@ -211,6 +212,7 @@ async function PortalContent() {
       .select(
         `
         id,
+        owner_id,
         invoice_id,
         rentee_id,
         amount,
@@ -311,6 +313,7 @@ async function PortalContent() {
 
     return {
       id: row.id,
+      owner_id: row.owner_id,
       invoice_number: row.invoice_number,
       unit_id: row.unit_id,
       rentee_id: row.rentee_id,
@@ -344,6 +347,7 @@ async function PortalContent() {
     });
     return {
       id: row.id,
+      owner_id: row.owner_id ?? null,
       invoice_id: row.invoice_id,
       rentee_id: row.rentee_id,
       amount: Number(row.amount),

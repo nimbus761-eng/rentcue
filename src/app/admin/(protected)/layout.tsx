@@ -1,15 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LogOut, Zap } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
-import { logoutAction } from "@/app/actions/auth";
-import { getMonthlyRateSchedule } from "@/app/actions/rates";
-import { formatBillingMonthLabel } from "@/lib/billing-utils";
-import { formatKwhRate } from "@/lib/format";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
+import { SignOutButton } from "@/components/auth/SignOutButton";
+import { RentCueLoader } from "@/components/ui/RentCueLoader";
 
-async function AdminSidebarFooterContent() {
+async function SuperAdminShell({ children }: { children: React.ReactNode }) {
   const supabase = await createServerSupabase();
   const {
     data: { user },
@@ -19,100 +17,91 @@ async function AdminSidebarFooterContent() {
     redirect("/admin/login");
   }
 
-  const [{ data: profile }, rateSchedule] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("full_name, email, role, is_active")
-      .eq("id", user.id)
-      .maybeSingle(),
-    getMonthlyRateSchedule(),
-  ]);
+  const [{ data: profile }, { count: pendingOwnersCount }, { data: settings }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name, email, role, status, is_active")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("role", "owner")
+        .eq("status", "pending"),
+      supabase
+        .from("system_settings")
+        .select("maintenance_mode")
+        .eq("id", 1)
+        .maybeSingle(),
+    ]);
 
-  if (!profile || !profile.is_active) {
+  if (!profile) {
     redirect("/admin/login?error=account_disabled");
   }
 
-  if (profile.role !== "admin") {
+  if (profile.role === "owner") {
+    redirect(
+      profile.status === "active" && profile.is_active
+        ? "/owner"
+        : "/owner/pending"
+    );
+  }
+
+  if (profile.role === "tenant") {
     redirect("/portal");
   }
 
-  const monthLabel = formatBillingMonthLabel(rateSchedule.currentMonth);
+  if (profile.status !== "active" || !profile.is_active) {
+    redirect("/admin/login?error=account_disabled");
+  }
 
-  return (
+  const maintenanceOn = Boolean(settings?.maintenance_mode);
+
+  const footerSlot = (
     <div className="space-y-3">
-      {/* Compact Monthly Power Rate Quick Status Pill */}
       <Link
-        href="/admin/billing"
-        className="block rounded-lg border border-[#F7F5F0]/12 bg-[#F7F5F0]/6 px-3 py-2.5 transition-colors hover:border-[#C6532D]/50 hover:bg-[#F7F5F0]/10"
+        href="/admin/settings"
+        className="flex items-center gap-2 pb-1 text-xs text-[#9EB0C0] transition-colors hover:text-[#FFFFFF]"
       >
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium tracking-wider text-[#F7F5F0]/60 uppercase">
-            <Zap className="h-3 w-3 text-[#C6532D]" aria-hidden="true" />
-            Power Rate
-          </span>
-          {!rateSchedule.hasCurrentMonthRate ? (
-            <span className="inline-flex items-center gap-1 rounded bg-[#FEF5E7]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#F7C97E] uppercase">
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-[#F7C97E]"
-                aria-hidden="true"
-              />
-              Pending
-            </span>
-          ) : (
-            <span className="font-mono text-[10px] text-[#9EE2B8]">
-              {monthLabel}
-            </span>
-          )}
-        </div>
-        <p className="mt-1 font-mono text-sm font-semibold text-[#F7F5F0] tabular-nums">
-          {formatKwhRate(rateSchedule.activeRate)}
-        </p>
+        <span
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+            maintenanceOn ? "bg-[#F07C24]" : "bg-[#158A82]"
+          }`}
+          aria-hidden="true"
+        />
+        <span>
+          {maintenanceOn ? "Maintenance mode active" : "All systems operational"}
+        </span>
       </Link>
 
-      {/* Admin Profile + Sign Out */}
-      <div className="flex items-center justify-between gap-2 pt-1">
+      <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
         <div className="min-w-0">
-          <p className="truncate text-xs font-medium text-[#F7F5F0]">
+          <p className="truncate text-xs font-medium text-[#FFFFFF]">
             {profile.full_name}
           </p>
-          <p className="truncate font-mono text-[10px] text-[#F7F5F0]/55">
+          <p className="truncate text-[11px] text-[#9EB0C0]">
             {profile.email}
           </p>
         </div>
 
-        <form action={logoutAction} className="shrink-0">
-          <button
-            type="submit"
-            title="Sign out"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F7F5F0]/15 bg-[#F7F5F0]/8 px-2.5 text-xs font-medium text-[#F7F5F0] transition-colors hover:border-[#C6532D]/60 hover:bg-[#C6532D] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6532D]"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only">Out</span>
-          </button>
-        </form>
+        <SignOutButton
+          redirectTo="/admin/login"
+          title="Sign out"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#2D3E52] bg-[#273749] px-2.5 text-xs font-medium text-[#FFFFFF] transition-colors hover:border-[#158A82] hover:bg-[#158A82] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#158A82] disabled:opacity-60"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="sr-only sm:not-sr-only">Out</span>
+        </SignOutButton>
       </div>
     </div>
   );
-}
 
-function AdminSidebarFooterFallback() {
   return (
-    <div className="space-y-3">
-      <div className="h-14 rounded-lg bg-[#F7F5F0]/8" />
-      <div className="h-8 rounded-lg bg-[#F7F5F0]/8" />
-    </div>
-  );
-}
-
-export default function AdminLayout({ children }: LayoutProps<"/admin">) {
-  return (
-    <div className="bg-fintech-warm min-h-dvh text-[#16211E]">
+    <div className="bg-app-canvas min-h-dvh text-[#1B2633]">
       <AdminSidebar
-        footerSlot={
-          <Suspense fallback={<AdminSidebarFooterFallback />}>
-            <AdminSidebarFooterContent />
-          </Suspense>
-        }
+        footerSlot={footerSlot}
+        pendingOwnersCount={pendingOwnersCount ?? 0}
       />
 
       <div className="flex min-h-dvh flex-col lg:pl-64">
@@ -121,5 +110,19 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         </main>
       </div>
     </div>
+  );
+}
+
+export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="bg-app-canvas flex min-h-dvh items-center justify-center p-8">
+          <RentCueLoader label="Loading Super Admin console…" />
+        </div>
+      }
+    >
+      <SuperAdminShell>{children}</SuperAdminShell>
+    </Suspense>
   );
 }

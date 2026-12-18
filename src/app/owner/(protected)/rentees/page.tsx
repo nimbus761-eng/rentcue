@@ -1,20 +1,20 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireOwner } from "@/lib/auth/require-owner";
 import { getLatestPowerRate } from "@/app/actions/rates";
 import { RenteesSection } from "@/components/admin/rentees-section";
 import { UnitsSection } from "@/components/admin/units-section";
 import type { RenteeSummary, UnitWithDetails } from "@/components/admin/types";
 
 export const metadata: Metadata = {
-  title: "Units & Rentees — RentCue Admin",
+  title: "Units & Tenants — RentCue Owner",
   description:
-    "Manage rental units, recurring monthly charges, and rentee portal credentials.",
+    "Manage rental units, recurring monthly charges, and tenant portal credentials.",
 };
 
-async function UnitsAndRenteesContent() {
-  const { supabase } = await requireAdmin();
+async function UnitsAndTenantsContent() {
+  const { supabase, user } = await requireOwner();
 
   const [unitsResponse, renteesResponse, latestRate] = await Promise.all([
     supabase
@@ -22,6 +22,7 @@ async function UnitsAndRenteesContent() {
       .select(
         `
         id,
+        owner_id,
         unit_code,
         rentee_id,
         base_monthly_rent,
@@ -52,17 +53,19 @@ async function UnitsAndRenteesContent() {
         )
       `
       )
+      .eq("owner_id", user.id)
       .order("unit_code", { ascending: true }),
     supabase
       .from("profiles")
       .select("id, full_name, email, phone, is_active, created_at")
-      .eq("role", "rentee")
+      .eq("role", "tenant")
+      .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
-    getLatestPowerRate(),
+    getLatestPowerRate(user.id),
   ]);
 
   if (unitsResponse.error || renteesResponse.error) {
-    console.error("[admin/rentees] Failed to load units or rentees:", {
+    console.error("[owner/rentees] Failed to load units or tenants:", {
       unitsError: unitsResponse.error?.message,
       renteesError: renteesResponse.error?.message,
     });
@@ -74,7 +77,7 @@ async function UnitsAndRenteesContent() {
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
-          <p className="font-semibold">Unable to load Units &amp; Rentees</p>
+          <p className="font-semibold">Unable to load Units &amp; Tenants</p>
           <p className="mt-1 text-xs">
             {unitsResponse.error?.message ??
               renteesResponse.error?.message ??
@@ -95,6 +98,7 @@ async function UnitsAndRenteesContent() {
 
     return {
       id: row.id,
+      owner_id: row.owner_id,
       unit_code: row.unit_code,
       rentee_id: row.rentee_id,
       base_monthly_rent: Number(row.base_monthly_rent),
@@ -130,7 +134,7 @@ async function UnitsAndRenteesContent() {
   );
 }
 
-function UnitsAndRenteesSkeleton() {
+function UnitsAndTenantsSkeleton() {
   return (
     <div className="space-y-8">
       <div className="grid gap-3 sm:grid-cols-4">
@@ -156,24 +160,22 @@ function UnitsAndRenteesSkeleton() {
   );
 }
 
-export default function AdminRenteesPage() {
+export default function OwnerRenteesPage() {
   return (
     <div className="space-y-8">
       <div>
-        <p className="eyebrow">
-          Property Directory
-        </p>
+        <p className="eyebrow">Property Directory</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          Units &amp; Rentees
+          Units &amp; Tenants
         </h1>
         <p className="mt-1 text-sm text-muted">
           Manage your rental units, per-unit monthly recurring fees, and
-          admin-provisioned rentee credentials.
+          owner-provisioned tenant credentials.
         </p>
       </div>
 
-      <Suspense fallback={<UnitsAndRenteesSkeleton />}>
-        <UnitsAndRenteesContent />
+      <Suspense fallback={<UnitsAndTenantsSkeleton />}>
+        <UnitsAndTenantsContent />
       </Suspense>
     </div>
   );

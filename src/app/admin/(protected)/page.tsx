@@ -1,90 +1,47 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import {
-  AlertCircle,
-  ArrowRight,
-  Clock,
-} from "lucide-react";
-import { getMonthlyRateSchedule } from "@/app/actions/rates";
+import { AlertCircle, ArrowRight } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { formatPHP } from "@/lib/format";
+import { roundCurrency } from "@/lib/billing-utils";
 import {
-  formatBillingMonthLabel,
-  getManilaTodayDateString,
-  getMonthDateBounds,
-  getRemainingBalance,
-  INVOICE_STATUS_STYLES,
-  roundCurrency,
-} from "@/lib/billing-utils";
-import { getEffectiveInvoiceState } from "@/lib/billing/status";
-import { formatKwhRate, formatPHP } from "@/lib/format";
+  PendingOwnersQuickCard,
+  type PendingOwnerRow,
+} from "@/components/admin/PendingOwnersQuickCard";
 
 export const metadata: Metadata = {
-  title: "Portfolio Overview — RentCue Admin",
+  title: "System Overview — RentCue Super Admin",
   description:
-    "Live rent receivables, monthly collections, unit occupancy, and overdue statement tracking.",
+    "Platform-wide owner approvals, tenant oversight, unit counts, and total collections.",
 };
 
-async function AdminOverviewContent() {
+async function SystemOverviewContent() {
   const { supabase } = await requireAdmin();
-  const todayStr = getManilaTodayDateString();
-  const { monthStart } = getMonthDateBounds(todayStr);
-  const monthStartIso = `${monthStart}T00:00:00+08:00`;
 
-  const [unitsResponse, invoicesResponse, paymentsResponse, rateSchedule] =
+  const [ownersRes, tenantsRes, unitsRes, invoicesRes, paymentsRes] =
     await Promise.all([
-      supabase.from("units").select("id, unit_code, rentee_id"),
       supabase
-        .from("invoices")
-        .select(
-          `
-          id,
-          invoice_number,
-          due_date,
-          billing_period_start,
-          billing_period_end,
-          total_amount,
-          amount_paid,
-          status,
-          has_pending_items,
-          unit:units!invoices_unit_id_fkey (
-            id,
-            unit_code
-          ),
-          rentee:profiles!invoices_rentee_id_fkey (
-            id,
-            full_name,
-            email
-          ),
-          invoice_items (
-            id,
-            amount,
-            amount_paid,
-            is_paid,
-            is_pending_meter,
-            due_date
-          )
-        `
-        )
-        .order("due_date", { ascending: true }),
+        .from("profiles")
+        .select("id, full_name, business_name, email, status, created_at")
+        .eq("role", "owner")
+        .order("created_at", { ascending: false }),
       supabase
-        .from("payments")
-        .select("id, amount, paid_at")
-        .gte("paid_at", monthStartIso),
-      getMonthlyRateSchedule(),
+        .from("profiles")
+        .select("id, status", { count: "exact" })
+        .eq("role", "tenant"),
+      supabase.from("units").select("id, rentee_id", { count: "exact" }),
+      supabase.from("invoices").select("id, total_amount, status"),
+      supabase.from("payments").select("id, amount"),
     ]);
 
   if (
-    unitsResponse.error ||
-    invoicesResponse.error ||
-    paymentsResponse.error
+    ownersRes.error ||
+    tenantsRes.error ||
+    unitsRes.error ||
+    invoicesRes.error ||
+    paymentsRes.error
   ) {
-    console.error("[admin/overview] Failed to fetch dashboard metrics:", {
-      unitsError: unitsResponse.error?.message,
-      invoicesError: invoicesResponse.error?.message,
-      paymentsError: paymentsResponse.error?.message,
-    });
-
     return (
       <div
         role="alert"
@@ -92,11 +49,13 @@ async function AdminOverviewContent() {
       >
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
-          <p className="font-semibold">Unable to load portfolio metrics</p>
+          <p className="font-semibold">Unable to load platform metrics</p>
           <p className="mt-1 text-xs">
-            {unitsResponse.error?.message ??
-              invoicesResponse.error?.message ??
-              paymentsResponse.error?.message ??
+            {ownersRes.error?.message ??
+              tenantsRes.error?.message ??
+              unitsRes.error?.message ??
+              invoicesRes.error?.message ??
+              paymentsRes.error?.message ??
               "Database query failed."}
           </p>
         </div>
@@ -104,181 +63,68 @@ async function AdminOverviewContent() {
     );
   }
 
-  const units = unitsResponse.data ?? [];
-  const invoices = (invoicesResponse.data ?? []).map((inv) => {
-    const rawUnit = Array.isArray(inv.unit) ? inv.unit[0] : inv.unit;
-    const rawRentee = Array.isArray(inv.rentee) ? inv.rentee[0] : inv.rentee;
-    return {
-      ...inv,
-      total_amount: Number(inv.total_amount),
-      amount_paid: Number(inv.amount_paid),
-      has_pending_items: Boolean(inv.has_pending_items),
-      unit: rawUnit ?? null,
-      rentee: rawRentee ?? null,
-      invoice_items: (inv.invoice_items ?? []).map((item) => ({
-        ...item,
-        amount: Number(item.amount),
-        amount_paid: Number(item.amount_paid ?? 0),
-        is_paid: Boolean(item.is_paid),
-        is_pending_meter: Boolean(item.is_pending_meter),
-        due_date: item.due_date ?? null,
-      })),
-    };
-  });
-  const monthPayments = paymentsResponse.data ?? [];
-
-  // KPI 1: Total Receivables
-  const openInvoices = invoices.filter(
-    (inv) =>
-      inv.status !== "draft" &&
-      inv.status !== "paid" &&
-      getRemainingBalance(inv.total_amount, inv.amount_paid) > 0
+  const owners = ownersRes.data ?? [];
+  const activeOwners = owners.filter((o) => o.status === "active").length;
+  const pendingOwners: PendingOwnerRow[] = owners.filter(
+    (o) => o.status === "pending"
   );
-  const totalReceivables = roundCurrency(
-    openInvoices.reduce(
-      (sum, inv) => sum + getRemainingBalance(inv.total_amount, inv.amount_paid),
-      0
-    )
-  );
+  const suspendedOwners = owners.filter((o) => o.status === "suspended").length;
 
-  // KPI 2: Collected This Month
-  const collectedThisMonth = roundCurrency(
-    monthPayments.reduce((sum, p) => sum + Number(p.amount), 0)
-  );
+  const tenants = tenantsRes.data ?? [];
+  const activeTenants = tenants.filter((t) => t.status === "active").length;
 
-  // KPI 3: Unit Occupancy
-  const totalUnits = units.length;
+  const units = unitsRes.data ?? [];
   const occupiedUnits = units.filter((u) => u.rentee_id !== null).length;
-  const occupancyPct =
-    totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 100) : 0;
 
-  // KPI 4: Overdue Statements (strictly based on unpaid line items past due)
-  const overdueInvoices = openInvoices.filter(
-    (inv) => getEffectiveInvoiceState(inv, todayStr).isOverdue
-  );
-  const overdueTotal = roundCurrency(
-    overdueInvoices.reduce(
-      (sum, inv) => sum + getEffectiveInvoiceState(inv, todayStr).overdueAmount,
-      0
-    )
+  const invoices = invoicesRes.data ?? [];
+  const payments = paymentsRes.data ?? [];
+  const totalCollected = roundCurrency(
+    payments.reduce((sum, p) => sum + Number(p.amount), 0)
   );
 
-  // Action Required list: overdue first, then soonest unpaid due date
-  const actionRequiredInvoices = [...openInvoices]
-    .sort((a, b) => {
-      const aState = getEffectiveInvoiceState(a, todayStr);
-      const bState = getEffectiveInvoiceState(b, todayStr);
-      const aOverdue = aState.isOverdue ? 0 : 1;
-      const bOverdue = bState.isOverdue ? 0 : 1;
-      if (aOverdue !== bOverdue) return aOverdue - bOverdue;
-      return aState.nextDueDate.localeCompare(bState.nextDueDate);
-    })
-    .slice(0, 8);
-
-  const currentMonthLabel = formatBillingMonthLabel(rateSchedule.currentMonth);
-  const matchedMonthLabel = rateSchedule.matchedMonth
-    ? formatBillingMonthLabel(rateSchedule.matchedMonth)
-    : null;
-
-  const STATUS_DOT: Record<string, string> = {
-    overdue: "bg-status-overdue-text",
-    paid: "bg-status-paid-text",
-    partial: "bg-status-pending-text",
-    unpaid: "bg-status-pending-text",
-    draft: "bg-muted",
-  };
-  const STATUS_TEXT: Record<string, string> = {
-    overdue: "text-status-overdue-text",
-    paid: "text-status-paid-text",
-    partial: "text-status-pending-text",
-    unpaid: "text-status-pending-text",
-    draft: "text-muted",
-  };
-
-  const ledgerStats = [
+  const kpis = [
     {
-      label: "Total receivables",
-      value: formatPHP(totalReceivables),
-      note: `${openInvoices.length} open statement${openInvoices.length === 1 ? "" : "s"}`,
+      label: "Total owners",
+      value: String(owners.length),
+      note: `${activeOwners} active · ${pendingOwners.length} pending · ${suspendedOwners} suspended`,
       tone: "text-ink",
     },
     {
-      label: "Collected this month",
-      value: formatPHP(collectedThisMonth),
-      note: `${monthPayments.length} receipt${monthPayments.length === 1 ? "" : "s"} since ${monthStart}`,
-      tone: "text-status-paid-text",
-    },
-    {
-      label: "Unit occupancy",
-      value: `${occupiedUnits} / ${totalUnits}`,
-      note: `${occupancyPct}% occupied · ${totalUnits - occupiedUnits} vacant`,
+      label: "Total tenants",
+      value: String(tenants.length),
+      note: `${activeTenants} active · ${tenants.length - activeTenants} suspended`,
       tone: "text-ink",
     },
     {
-      label: "Overdue statements",
-      value: String(overdueInvoices.length),
-      note:
-        overdueInvoices.length > 0
-          ? `${formatPHP(overdueTotal)} past due`
-          : "Nothing past due",
-      tone:
-        overdueInvoices.length > 0 ? "text-status-overdue-text" : "text-ink",
+      label: "Total units",
+      value: String(units.length),
+      note: `${occupiedUnits} occupied · ${units.length - occupiedUnits} vacant`,
+      tone: "text-ink",
+    },
+    {
+      label: "Platform collected",
+      value: formatPHP(totalCollected),
+      note: `${invoices.length} statements · ${payments.length} receipts`,
+      tone: "text-[#0F6D67]",
     },
   ];
 
   return (
-    <div className="space-y-10">
-      {/* Power rate: loud only when a decision is needed */}
-      {rateSchedule.hasCurrentMonthRate ? (
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
-          <span>{currentMonthLabel} power rate</span>
-          <span className="font-mono font-semibold text-ink tabular-nums">
-            {formatKwhRate(rateSchedule.activeRate)}
-          </span>
-          <span aria-hidden="true">·</span>
-          <Link
-            href="/admin/billing"
-            className="font-medium text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent"
-          >
-            Manage rates
-          </Link>
-        </p>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-status-pending-text bg-status-pending-bg/60 py-3 pr-4 pl-4">
-          <p className="flex items-center gap-2 text-sm text-status-pending-text">
-            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              No rate set for <strong>{currentMonthLabel}</strong>. Statements
-              will use{" "}
-              {matchedMonthLabel ? `the ${matchedMonthLabel} rate` : "the default baseline"}{" "}
-              (
-              <span className="font-mono tabular-nums">
-                {formatKwhRate(rateSchedule.activeRate)}
-              </span>
-              ).
-            </span>
-          </p>
-          <Link
-            href="/admin/billing"
-            className="inline-flex h-8 items-center gap-1.5 bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
-          >
-            Set {currentMonthLabel} rate
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-      )}
+    <div className="space-y-8">
+      <PendingOwnersQuickCard pendingOwners={pendingOwners} />
 
-      {/* Ledger summary strip: one ruled band instead of four cards */}
       <section
-        aria-label="Portfolio summary metrics"
+        aria-label="Platform-wide metrics"
         className="glass-card grid overflow-hidden rounded-2xl border-t-2 border-t-ink sm:grid-cols-2 lg:grid-cols-4"
       >
-        {ledgerStats.map((stat, idx) => (
+        {kpis.map((stat, idx) => (
           <div
             key={stat.label}
-            className={`px-5 py-5 ${idx > 0 ? "border-t border-border sm:border-t-0" : ""
-              } ${idx % 2 === 1 ? "sm:border-l sm:border-border" : ""} ${idx >= 2 ? "sm:border-t sm:border-border lg:border-t-0" : ""
-              } ${idx > 0 ? "lg:border-l lg:border-border" : ""}`}
+            className={`px-5 py-5 ${
+              idx > 0 ? "border-t border-border sm:border-t-0" : ""
+            } ${idx % 2 === 1 ? "sm:border-l sm:border-border" : ""} ${
+              idx >= 2 ? "sm:border-t sm:border-border lg:border-t-0" : ""
+            } ${idx > 0 ? "lg:border-l lg:border-border" : ""}`}
           >
             <p className="text-xs text-muted">{stat.label}</p>
             <p
@@ -293,199 +139,109 @@ async function AdminOverviewContent() {
         ))}
       </section>
 
-      {/* Action Required ledger + next steps */}
-      <div className="grid gap-10 lg:grid-cols-12">
-        <section
-          aria-labelledby="action-required-heading"
-          className="lg:col-span-8"
+      <div className="grid gap-6 md:grid-cols-3">
+        <Link
+          href="/admin/owners"
+          className="glass-card group flex flex-col justify-between rounded-2xl border-t-2 border-t-ink p-5 transition-colors hover:border-t-[#158A82]"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3 pb-3">
-            <div>
-              <h2
-                id="action-required-heading"
-                className="text-xl text-ink"
-              >
-                Action required
-              </h2>
-              <p className="mt-0.5 text-xs text-muted">
-                Overdue, partial and unpaid statements awaiting collection
-              </p>
-            </div>
-            <Link
-              href="/admin/billing"
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent underline decoration-accent/30 underline-offset-4 hover:decoration-accent"
-            >
-              Open full ledger
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+          <div>
+            <p className="text-sm font-semibold text-ink group-hover:text-accent">
+              Owner Management &amp; Approvals
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Approve new property owners, inspect unit and tenant counts, or
+              suspend/reactivate accounts.
+            </p>
           </div>
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            Open owner directory
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
 
-          {actionRequiredInvoices.length === 0 ? (
-            <div className="border-y border-border py-10">
-              <p className="font-display text-lg text-ink">
-                Everything is settled.
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                No unpaid or overdue statements need follow-up right now.
-              </p>
-            </div>
-          ) : (
-            <div className="glass-card overflow-hidden rounded-2xl border-t-2 border-t-ink">
-              <div className="hidden grid-cols-12 gap-3 border-b border-border px-4 py-2.5 text-[11px] font-medium text-muted sm:grid">
-                <span className="col-span-5">Unit &amp; rentee</span>
-                <span className="col-span-3">Due</span>
-                <span className="col-span-2 text-right">Balance</span>
-                <span className="col-span-2 text-right">Status</span>
-              </div>
-
-              <div className="divide-y divide-border">
-                {actionRequiredInvoices.map((inv) => {
-                  const state = getEffectiveInvoiceState(inv, todayStr);
-                  const displayStatus = state.displayStatus;
-                  const badge = INVOICE_STATUS_STYLES[displayStatus];
-                  const remaining = getRemainingBalance(
-                    inv.total_amount,
-                    inv.amount_paid
-                  );
-
-                  return (
-                    <div
-                      key={inv.id}
-                      className="grid grid-cols-12 items-center gap-3 px-4 py-3.5 text-xs"
-                    >
-                      <div className="col-span-12 min-w-0 sm:col-span-5">
-                        <p className="truncate font-semibold text-ink">
-                          {inv.unit?.unit_code ?? "Unit"}
-                          <span className="font-normal text-muted"> · </span>
-                          {inv.rentee?.full_name ?? "Rentee"}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
-                          {inv.invoice_number}
-                        </p>
-                      </div>
-
-                      <p
-                        className={`col-span-4 font-mono text-xs tabular-nums sm:col-span-3 ${state.isOverdue
-                          ? "font-medium text-status-overdue-text"
-                          : "text-muted"
-                          }`}
-                      >
-                        {state.nextDueDate}
-                      </p>
-
-                      <p className="col-span-4 text-right font-mono text-xs font-semibold text-ink tabular-nums sm:col-span-2">
-                        {formatPHP(remaining)}
-                      </p>
-
-                      <p
-                        className={`col-span-4 flex items-center justify-end gap-1.5 text-[11px] font-semibold sm:col-span-2 ${STATUS_TEXT[displayStatus] ?? "text-muted"
-                          }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[displayStatus] ?? "bg-muted"
-                            }`}
-                          aria-hidden="true"
-                        />
-                        {badge.label}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-
-        <aside className="lg:col-span-4">
-          <h2 className="pb-3 text-xl text-ink">Next steps</h2>
-          <div className="divide-y divide-border border-y border-border">
-            <Link
-              href="/admin/billing"
-              className="group flex items-start justify-between gap-4 py-4"
-            >
-              <span>
-                <span className="block text-sm font-semibold text-ink group-hover:text-accent">
-                  Create a monthly statement
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-muted">
-                  Enter sub-meter readings, review recurring fees and publish an
-                  itemized bill to a rentee.
-                </span>
-              </span>
-              <ArrowRight
-                className="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                aria-hidden="true"
-              />
-            </Link>
-
-            <Link
-              href="/admin/rentees"
-              className="group flex items-start justify-between gap-4 py-4"
-            >
-              <span>
-                <span className="block text-sm font-semibold text-ink group-hover:text-accent">
-                  Manage units &amp; rentees
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-muted">
-                  Configure units and recurring charges, or provision and reset
-                  portal passwords.
-                </span>
-              </span>
-              <ArrowRight
-                className="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                aria-hidden="true"
-              />
-            </Link>
+        <Link
+          href="/admin/tenants"
+          className="glass-card group flex flex-col justify-between rounded-2xl border-t-2 border-t-ink p-5 transition-colors hover:border-t-[#158A82]"
+        >
+          <div>
+            <p className="text-sm font-semibold text-ink group-hover:text-accent">
+              Tenant Oversight
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Search tenants across every owner portfolio, moderate access
+              status, or reset space passwords.
+            </p>
           </div>
-        </aside>
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            Open tenant directory
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+
+        <Link
+          href="/admin/settings"
+          className="glass-card group flex flex-col justify-between rounded-2xl border-t-2 border-t-ink p-5 transition-colors hover:border-t-[#158A82]"
+        >
+          <div>
+            <p className="text-sm font-semibold text-ink group-hover:text-accent">
+              System Controls &amp; Audit
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Toggle maintenance mode, pause new owner sign-ups, and review the
+              platform audit trail.
+            </p>
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+            Configure platform
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
       </div>
     </div>
   );
 }
 
-function OverviewSkeleton() {
+export default function SuperAdminOverviewPage() {
   return (
-    <div className="space-y-10">
-      <div className="h-28 border-t-2 border-ink border-b border-b-border bg-surface" />
-      <div className="h-64 border-t-2 border-ink border-b border-b-border bg-surface" />
-    </div>
-  );
-}
-
-export default function AdminOverviewPage() {
-  return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
         <div>
-          <p className="eyebrow">Property administration</p>
-          <h1 className="mt-3 text-[2rem] leading-tight text-ink sm:text-4xl">
-            Portfolio overview
+          <p className="eyebrow">Platform Governance</p>
+          <h1 className="mt-2 text-[2rem] leading-tight text-ink sm:text-4xl">
+            System overview
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted">
-            Receivables, collections, occupancy and overdue statements across
-            your properties.
+            Monitor multi-owner adoption, pending approvals, tenant accounts,
+            and platform-wide billing volume.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            href="/admin/rentees"
-            className="inline-flex h-10 items-center border border-[#C8C2B6] bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink"
+            href="/admin/audit"
+            className="inline-flex h-10 items-center border border-[#CBD5DC] bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink"
           >
-            Units &amp; rentees
+            Audit log
           </Link>
           <Link
-            href="/admin/billing"
+            href="/admin/owners"
             className="inline-flex h-10 items-center gap-2 bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
           >
-            Create statement
+            Manage owners
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
       </header>
 
-      <Suspense fallback={<OverviewSkeleton />}>
-        <AdminOverviewContent />
+      <Suspense
+        fallback={
+          <div className="space-y-6">
+            <div className="h-28 rounded-2xl border border-border bg-surface" />
+            <div className="h-48 rounded-2xl border border-border bg-surface" />
+          </div>
+        }
+      >
+        <SystemOverviewContent />
       </Suspense>
     </div>
   );

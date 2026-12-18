@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireOwner } from "@/lib/auth/require-owner";
 import { getMonthlyRateSchedule } from "@/app/actions/rates";
 import { getManilaTodayDateString } from "@/lib/billing-utils";
 import { BillingWorkspace } from "@/components/admin/BillingWorkspace";
@@ -11,7 +11,7 @@ import type {
 } from "@/components/admin/types";
 
 export const metadata: Metadata = {
-  title: "Billing & Meters — RentCue Admin",
+  title: "Billing & Meters — RentCue Owner",
   description:
     "Generate dynamic rent and electric sub-meter statements and record tenant payments.",
 };
@@ -24,7 +24,7 @@ const ITEM_ORDER: Record<string, number> = {
 };
 
 async function BillingContent() {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireOwner();
   const todayStr = getManilaTodayDateString();
 
   const [unitsResponse, invoicesResponse, rateSchedule] = await Promise.all([
@@ -33,6 +33,7 @@ async function BillingContent() {
       .select(
         `
         id,
+        owner_id,
         unit_code,
         rentee_id,
         base_monthly_rent,
@@ -63,6 +64,7 @@ async function BillingContent() {
         )
       `
       )
+      .eq("owner_id", user.id)
       .not("rentee_id", "is", null)
       .order("unit_code", { ascending: true }),
     supabase
@@ -70,6 +72,7 @@ async function BillingContent() {
       .select(
         `
         id,
+        owner_id,
         invoice_number,
         unit_id,
         rentee_id,
@@ -117,6 +120,7 @@ async function BillingContent() {
         ),
         payments (
           id,
+          owner_id,
           invoice_id,
           rentee_id,
           amount,
@@ -126,13 +130,14 @@ async function BillingContent() {
         )
       `
       )
+      .eq("owner_id", user.id)
       .order("billing_period_start", { ascending: false })
       .order("created_at", { ascending: false }),
-    getMonthlyRateSchedule(),
+    getMonthlyRateSchedule(user.id),
   ]);
 
   if (unitsResponse.error || invoicesResponse.error) {
-    console.error("[admin/billing] Failed to load billing data:", {
+    console.error("[owner/billing] Failed to load billing data:", {
       unitsError: unitsResponse.error?.message,
       invoicesError: invoicesResponse.error?.message,
     });
@@ -165,6 +170,7 @@ async function BillingContent() {
 
       return {
         id: row.id,
+        owner_id: row.owner_id,
         unit_code: row.unit_code,
         rentee_id: row.rentee_id,
         base_monthly_rent: Number(row.base_monthly_rent),
@@ -227,6 +233,7 @@ async function BillingContent() {
 
       return {
         id: row.id,
+        owner_id: row.owner_id,
         invoice_number: row.invoice_number,
         unit_id: row.unit_id,
         rentee_id: row.rentee_id,
@@ -277,7 +284,7 @@ function BillingSkeleton() {
   );
 }
 
-export default function AdminBillingPage() {
+export default function OwnerBillingPage() {
   return (
     <Suspense fallback={<BillingSkeleton />}>
       <BillingContent />

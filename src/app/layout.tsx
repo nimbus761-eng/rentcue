@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { LoadingOverlayProvider } from "@/components/ui/LoadingOverlayProvider";
+import { RouteProgressBar } from "@/components/ui/RouteProgressBar";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -52,7 +54,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col overflow-x-hidden bg-canvas font-sans text-ink selection:bg-accent/15 selection:text-ink">
-        {children}
+        <RouteProgressBar />
+        <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
       </body>
     </html>
   );

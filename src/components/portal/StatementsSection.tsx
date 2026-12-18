@@ -263,7 +263,7 @@ export function StatementsSection({
                 key={invoice.id}
                 data-statement-card="true"
                 data-print-target={isPrintTarget ? "true" : undefined}
-                className={`glass-card overflow-hidden rounded-2xl border-t-4 print:break-inside-avoid print:rounded-none print:border-ink/30 print:shadow-none ${isPaid ? "border-t-[#1F6E43]" : "border-t-[#16211E]"
+                className={`glass-card overflow-hidden rounded-2xl border-t-4 print:break-inside-avoid print:rounded-none print:border-ink/30 print:shadow-none ${isPaid ? "border-t-[#0F6D67]" : "border-t-[#1E2B3A]"
                   }`}
               >
                 {/* Print-only letterhead */}
@@ -328,7 +328,7 @@ export function StatementsSection({
                     <div>
                       {hasBothGroups ? (
                         <div className="mb-1.5 flex items-center justify-between">
-                          <span className="font-mono text-[11px] font-bold tracking-wider text-[#C6532D] uppercase">
+                          <span className="font-mono text-[11px] font-bold tracking-wider text-[#158A82] uppercase">
                             Still Due
                           </span>
                           <span className="font-mono text-[11px] text-muted tabular-nums">
@@ -377,7 +377,7 @@ export function StatementsSection({
                               className="flex flex-col justify-between gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-4"
                             >
                               <div className="min-w-0 space-y-0.5">
-                                <p className="text-sm font-semibold text-[#16211E]">
+                                <p className="text-sm font-semibold text-[#1B2633]">
                                   {cleanItemTitle(item)}
                                 </p>
                                 {subParts.length > 0 ? (
@@ -385,7 +385,7 @@ export function StatementsSection({
                                     className={`font-mono text-xs tabular-nums ${item.is_pending_meter
                                       ? "text-status-pending-text"
                                       : itemPastDue
-                                        ? "font-medium text-[#A62626]"
+                                        ? "font-medium text-[#B91C1C]"
                                         : "text-muted"
                                       }`}
                                   >
@@ -402,14 +402,14 @@ export function StatementsSection({
                                 <div className="shrink-0 sm:text-right">
                                   <span
                                     className={`block font-mono text-sm font-bold tabular-nums ${Number(item.amount) < 0
-                                      ? "text-[#1F6E43]"
-                                      : "text-[#16211E]"
+                                      ? "text-[#0F6D67]"
+                                      : "text-[#1B2633]"
                                       }`}
                                   >
                                     {formatPHP(item.amount)}
                                   </span>
                                   {itemAmountPaid > 0 && itemRemaining > 0 ? (
-                                    <span className="block font-mono text-[11px] font-medium text-[#C6532D] tabular-nums">
+                                    <span className="block font-mono text-[11px] font-medium text-[#158A82] tabular-nums">
                                       Bal. {formatPHP(itemRemaining)}
                                     </span>
                                   ) : null}
@@ -426,7 +426,7 @@ export function StatementsSection({
                   {paidItems.length > 0 ? (
                     <div className="rounded-xl border border-[#CBE4D4] bg-[#F3FAF6] p-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-[#1F6E43] uppercase">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-[#0F6D67] uppercase">
                           <CheckCircle2
                             className="h-3.5 w-3.5 shrink-0"
                             aria-hidden="true"
@@ -435,7 +435,7 @@ export function StatementsSection({
                             ? "Paid in Full"
                             : "Already Paid"}
                         </span>
-                        <span className="font-mono text-[11px] font-medium text-[#1F6E43] tabular-nums">
+                        <span className="font-mono text-[11px] font-medium text-[#0F6D67] tabular-nums">
                           {paidItems.length} item
                           {paidItems.length === 1 ? "" : "s"} •{" "}
                           {formatPHP(paidItemsTotal)} settled
@@ -466,24 +466,24 @@ export function StatementsSection({
                             >
                               <div className="flex min-w-0 items-start gap-2">
                                 <CheckCircle2
-                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1F6E43]"
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F6D67]"
                                   aria-hidden="true"
                                 />
                                 <div className="min-w-0 space-y-0.5">
-                                  <p className="text-sm font-medium text-[#16211E]">
+                                  <p className="text-sm font-medium text-[#1B2633]">
                                     {cleanItemTitle(item)}
                                   </p>
-                                  <p className="font-mono text-xs text-[#1F6E43]/85 tabular-nums">
+                                  <p className="font-mono text-xs text-[#0F6D67]/85 tabular-nums">
                                     {subParts.join(" • ")}
                                   </p>
                                 </div>
                               </div>
 
                               <div className="flex shrink-0 items-center gap-2 pl-5.5 sm:pl-0">
-                                <span className="rounded bg-[#1F6E43] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
+                                <span className="rounded bg-[#0F6D67] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase">
                                   PAID
                                 </span>
-                                <span className="font-mono text-sm font-medium text-[#1F6E43] line-through decoration-[#1F6E43]/60 tabular-nums">
+                                <span className="font-mono text-sm font-medium text-[#0F6D67] line-through decoration-[#0F6D67]/60 tabular-nums">
                                   {formatPHP(item.amount)}
                                 </span>
                               </div>
@@ -515,7 +515,7 @@ export function StatementsSection({
 
                     <div className="flex items-center justify-between text-muted">
                       <span>Paid</span>
-                      <span className="font-mono font-medium text-[#1F6E43] tabular-nums">
+                      <span className="font-mono font-medium text-[#0F6D67] tabular-nums">
                         {formatPHP(invoice.amount_paid)}
                       </span>
                     </div>
@@ -527,9 +527,9 @@ export function StatementsSection({
                       <span
                         className={`font-mono text-base font-bold tabular-nums ${remaining > 0
                           ? state.isOverdue
-                            ? "text-[#A62626]"
+                            ? "text-[#B91C1C]"
                             : "text-accent"
-                          : "text-[#1F6E43]"
+                          : "text-[#0F6D67]"
                           }`}
                       >
                         {formatPHP(remaining)}

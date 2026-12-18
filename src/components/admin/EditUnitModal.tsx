@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { AlertCircle, Check, Loader2, Plus, Trash2, X } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import {
   addRecurringChargeAction,
   deleteRecurringChargeAction,
@@ -15,7 +16,7 @@ import type { RenteeSummary, UnitWithDetails } from "./types";
 interface EditUnitModalProps {
   unit: UnitWithDetails | null;
   rentees: RenteeSummary[];
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
   onClose: () => void;
 }
 
@@ -76,6 +77,7 @@ export function EditUnitModal({
   const [error, setError] = useState<string | null>(null);
   const [chargeMessage, setChargeMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   if (!unit) return null;
 
@@ -86,41 +88,46 @@ export function EditUnitModal({
     setChargeMessage(null);
 
     startTransition(async () => {
-      const unitRes = await updateUnitFullAction({
-        unit_id: unit.id,
-        unit_code: unitCode,
-        base_monthly_rent: Number(baseRent),
-        rent_due_day: rentDueDay.trim() === "" ? null : Number(rentDueDay),
-        rent_billing_mode: rentBillingMode,
-        prepaid_rent_held: prepaidHeld === "" ? 0 : Number(prepaidHeld),
-        security_deposit_held: depositHeld === "" ? 0 : Number(depositHeld),
-        default_kwh_rate: kwhRate.trim() === "" ? null : Number(kwhRate),
-        last_electric_reading: Number(meterReading),
-        rentee_id: renteeId || null,
-      });
-
-      if (!unitRes.ok) {
-        setError(unitRes.error);
-        return;
-      }
-
-      // Persist any edited recurring charge rows
-      for (const charge of charges) {
-        const res = await updateRecurringChargeAction({
-          charge_id: charge.id,
-          label: charge.label,
-          amount: Number(charge.amount),
-          due_day: charge.dueDay.trim() === "" ? null : Number(charge.dueDay),
-          billing_mode: charge.billingMode,
-          is_active: charge.isActive,
+      showLoading("Saving unit…", "Updating unit settings and recurring fees");
+      try {
+        const unitRes = await updateUnitFullAction({
+          unit_id: unit.id,
+          unit_code: unitCode,
+          base_monthly_rent: Number(baseRent),
+          rent_due_day: rentDueDay.trim() === "" ? null : Number(rentDueDay),
+          rent_billing_mode: rentBillingMode,
+          prepaid_rent_held: prepaidHeld === "" ? 0 : Number(prepaidHeld),
+          security_deposit_held: depositHeld === "" ? 0 : Number(depositHeld),
+          default_kwh_rate: kwhRate.trim() === "" ? null : Number(kwhRate),
+          last_electric_reading: Number(meterReading),
+          rentee_id: renteeId || null,
         });
-        if (!res.ok) {
-          setError(res.error);
+
+        if (!unitRes.ok) {
+          setError(unitRes.error);
           return;
         }
-      }
 
-      onClose();
+        // Persist any edited recurring charge rows
+        for (const charge of charges) {
+          const res = await updateRecurringChargeAction({
+            charge_id: charge.id,
+            label: charge.label,
+            amount: Number(charge.amount),
+            due_day: charge.dueDay.trim() === "" ? null : Number(charge.dueDay),
+            billing_mode: charge.billingMode,
+            is_active: charge.isActive,
+          });
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+        }
+
+        onClose();
+      } finally {
+        hideLoading();
+      }
     });
   }
 
@@ -243,12 +250,12 @@ export function EditUnitModal({
             <div className="space-y-1">
               <label
                 htmlFor="modal-unit-rent"
-                className="block text-xs font-semibold text-[#16211E]"
+                className="block text-xs font-semibold text-[#1B2633]"
               >
                 Base Monthly Rent
               </label>
-              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D]">
-                <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2.5 font-mono text-xs font-semibold text-[#5C6662]">
+              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82]">
+                <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2.5 font-mono text-xs font-semibold text-[#4B5D6B]">
                   ₱
                 </span>
                 <input
@@ -260,7 +267,7 @@ export function EditUnitModal({
                   disabled={isPending}
                   value={baseRent}
                   onChange={(e) => setBaseRent(e.target.value)}
-                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#16211E] tabular-nums focus:outline-none"
+                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#1B2633] tabular-nums focus:outline-none"
                 />
               </div>
             </div>
@@ -268,11 +275,11 @@ export function EditUnitModal({
             <div className="space-y-1">
               <label
                 htmlFor="modal-unit-rent-day"
-                className="block text-xs font-medium text-[#5C6662]"
+                className="block text-xs font-medium text-[#4B5D6B]"
               >
                 Default Rent Due Day
               </label>
-              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D]">
+              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82]">
                 <input
                   id="modal-unit-rent-day"
                   type="number"
@@ -283,9 +290,9 @@ export function EditUnitModal({
                   value={rentDueDay}
                   onChange={(e) => setRentDueDay(e.target.value)}
                   placeholder="e.g. 5"
-                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#16211E] tabular-nums placeholder:font-sans placeholder:text-[#5C6662]/70 focus:outline-none"
+                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#1B2633] tabular-nums placeholder:font-sans placeholder:text-[#4B5D6B]/70 focus:outline-none"
                 />
-                <span className="flex h-full items-center border-l border-[#DCD6CA] bg-[#F7F5F0] px-2 font-mono text-[10px] text-[#5C6662]">
+                <span className="flex h-full items-center border-l border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-[10px] text-[#4B5D6B]">
                   day
                 </span>
               </div>
@@ -294,12 +301,12 @@ export function EditUnitModal({
             <div className="space-y-1">
               <label
                 htmlFor="modal-unit-kwh"
-                className="block text-xs font-medium text-[#5C6662]"
+                className="block text-xs font-medium text-[#4B5D6B]"
               >
                 Rate Override (Blank = Global)
               </label>
-              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D]">
-                <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-2 font-mono text-xs font-semibold text-[#5C6662]">
+              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82]">
+                <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-xs font-semibold text-[#4B5D6B]">
                   ₱
                 </span>
                 <input
@@ -310,8 +317,12 @@ export function EditUnitModal({
                   disabled={isPending}
                   value={kwhRate}
                   onChange={(e) => setKwhRate(e.target.value)}
-                  placeholder={`Global (${formatKwhRate(latestGlobalRate)})`}
-                  className="h-full w-full bg-transparent px-2 font-mono text-xs text-[#16211E] tabular-nums placeholder:font-sans placeholder:text-[#5C6662]/70 focus:outline-none"
+                  placeholder={
+              latestGlobalRate !== null
+                ? `Global (${formatKwhRate(latestGlobalRate)})`
+                : "Inherit monthly rate"
+            }
+                  className="h-full w-full bg-transparent px-2 font-mono text-xs text-[#1B2633] tabular-nums placeholder:font-sans placeholder:text-[#4B5D6B]/70 focus:outline-none"
                 />
               </div>
             </div>
@@ -319,11 +330,11 @@ export function EditUnitModal({
             <div className="space-y-1">
               <label
                 htmlFor="modal-unit-meter"
-                className="block text-xs font-semibold text-[#16211E]"
+                className="block text-xs font-semibold text-[#1B2633]"
               >
                 Electric Meter Baseline
               </label>
-              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D]">
+              <div className="flex h-9 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82]">
                 <input
                   id="modal-unit-meter"
                   type="number"
@@ -333,9 +344,9 @@ export function EditUnitModal({
                   disabled={isPending}
                   value={meterReading}
                   onChange={(e) => setMeterReading(e.target.value)}
-                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#16211E] tabular-nums focus:outline-none"
+                  className="h-full w-full bg-transparent px-2.5 font-mono text-xs text-[#1B2633] tabular-nums focus:outline-none"
                 />
-                <span className="flex h-full items-center border-l border-[#DCD6CA] bg-[#F7F5F0] px-2 font-mono text-[10px] text-[#5C6662]">
+                <span className="flex h-full items-center border-l border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-[10px] text-[#4B5D6B]">
                   kWh
                 </span>
               </div>

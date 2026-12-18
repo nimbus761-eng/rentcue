@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export const alt = "RentCue — Tenant Billing Portal";
+export const alt = "RentCue — Rental & Utility Billing";
 export const size = {
   width: 1200,
   height: 630,
@@ -23,9 +23,7 @@ export default async function Image() {
           alignItems: "center",
           justifyContent: "center",
           padding: 40,
-          backgroundColor: "#16211E",
-          backgroundImage:
-            "radial-gradient(circle at 50% 0%, rgba(198, 83, 45, 0.24) 0%, rgba(22, 33, 30, 0) 65%)",
+          backgroundColor: "#1E2B3A",
           fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
         }}
       >
@@ -37,23 +35,23 @@ export default async function Image() {
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            borderRadius: 28,
-            border: "1px solid rgba(255, 255, 255, 0.12)",
-            backgroundColor: "rgba(255, 255, 255, 0.02)",
+            borderRadius: 24,
+            border: "1px solid #2D3E52",
+            backgroundColor: "#1E2B3A",
             padding: "48px 64px",
           }}
         >
-          {/* Elevated White Emblem Box with Exact RentCue Logo */}
+          {/* Crisp White Emblem Box with RentCue Logo */}
           <div
             style={{
               width: 96,
               height: 96,
-              borderRadius: 24,
+              borderRadius: 22,
               backgroundColor: "#FFFFFF",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: "0 16px 36px rgba(0, 0, 0, 0.32)",
+              boxShadow: "0 14px 32px rgba(0, 0, 0, 0.25)",
               marginBottom: 28,
             }}
           >
@@ -69,7 +67,7 @@ export default async function Image() {
             />
           </div>
 
-          {/* Wordmark + Role Badge */}
+          {/* Wordmark + Subtle Teal Accent Line */}
           <div
             style={{
               display: "flex",
@@ -82,7 +80,7 @@ export default async function Image() {
               style={{
                 fontSize: 64,
                 fontWeight: 700,
-                color: "#F7F5F0",
+                color: "#F4F7F8",
                 letterSpacing: "-0.03em",
                 lineHeight: 1.05,
               }}
@@ -93,30 +91,21 @@ export default async function Image() {
             <div
               style={{
                 marginTop: 18,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "8px 20px",
+                width: 56,
+                height: 3,
                 borderRadius: 9999,
-                backgroundColor: "rgba(255, 255, 255, 0.08)",
-                border: "1px solid rgba(255, 255, 255, 0.14)",
-                color: "#F28C68",
-                fontSize: 16,
-                fontWeight: 600,
-                letterSpacing: "0.14em",
+                backgroundColor: "#158A82",
               }}
-            >
-              TENANT BILLING PORTAL
-            </div>
+            />
           </div>
 
           {/* Subtitle */}
           <div
             style={{
-              marginTop: 28,
-              fontSize: 26,
+              marginTop: 24,
+              fontSize: 25,
               fontWeight: 400,
-              color: "#C8D0CD",
+              color: "#9EB0C0",
               textAlign: "center",
               lineHeight: 1.4,
             }}

@@ -36,7 +36,7 @@ function nextBillingMode(current: ItemBillingMode): ItemBillingMode {
 
 interface EditInvoiceModalProps {
   invoice: InvoiceWithDetails | null;
-  latestGlobalRate: number;
+  latestGlobalRate: number | null;
   onClose: () => void;
 }
 
@@ -92,7 +92,9 @@ export function EditInvoiceModal({
       unit_rate:
         item.unit_rate !== null
           ? String(item.unit_rate)
-          : String(latestGlobalRate),
+          : latestGlobalRate !== null
+            ? String(latestGlobalRate)
+            : "",
       amount: String(item.amount),
       due_date: item.due_date ?? invoice?.due_date ?? "",
       is_pending_meter: Boolean(item.is_pending_meter),
@@ -133,7 +135,7 @@ export function EditInvoiceModal({
         prev_reading_date: "",
         curr_reading_date: "",
         consumption: "",
-        unit_rate: String(latestGlobalRate),
+        unit_rate: latestGlobalRate !== null ? String(latestGlobalRate) : "",
         amount: "0",
         due_date: dueDate,
         is_pending_meter: false,
@@ -521,9 +523,9 @@ export function EditInvoiceModal({
 
                       <div className="flex items-center gap-1.5 sm:col-span-3">
                         {isElec ? (
-                          <span className="flex h-8 flex-1 items-center justify-end gap-1 rounded-md border border-dashed border-[#C8C2B6] bg-[#F2EFE9] px-2 font-mono text-xs font-semibold text-[#16211E] tabular-nums">
+                          <span className="flex h-8 flex-1 items-center justify-end gap-1 rounded-md border border-dashed border-[#CBD5DC] bg-[#F4F7F8] px-2 font-mono text-xs font-semibold text-[#1B2633] tabular-nums">
                             <Lock
-                              className="h-2.5 w-2.5 text-[#5C6662]"
+                              className="h-2.5 w-2.5 text-[#4B5D6B]"
                               aria-hidden="true"
                             />
                             {row.is_pending_meter
@@ -531,8 +533,8 @@ export function EditInvoiceModal({
                               : formatPHP(computeRowAmount(row))}
                           </span>
                         ) : (
-                          <div className="flex h-8 w-full items-center overflow-hidden rounded-md border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D]">
-                            <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-1.5 font-mono text-[11px] font-semibold text-[#5C6662]">
+                          <div className="flex h-8 w-full items-center overflow-hidden rounded-md border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82]">
+                            <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-1.5 font-mono text-[11px] font-semibold text-[#4B5D6B]">
                               ₱
                             </span>
                             <input
@@ -545,7 +547,7 @@ export function EditInvoiceModal({
                                 updateRow(row.localId, { amount: e.target.value })
                               }
                               placeholder="0.00"
-                              className="h-full w-full bg-transparent px-2 text-right font-mono text-xs text-[#16211E] tabular-nums focus:outline-none"
+                              className="h-full w-full bg-transparent px-2 text-right font-mono text-xs text-[#1B2633] tabular-nums focus:outline-none"
                             />
                           </div>
                         )}
@@ -709,7 +711,7 @@ export function EditInvoiceModal({
                                       prev_reading: e.target.value,
                                     })
                                   }
-                                  className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-2 font-mono text-xs text-ink tabular-nums"
+                                  className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-xs text-ink tabular-nums"
                                 />
                               </div>
 
@@ -733,7 +735,7 @@ export function EditInvoiceModal({
                                   placeholder={
                                     row.is_pending_meter ? "Pending" : "0.00"
                                   }
-                                  className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-2 font-mono text-xs text-ink tabular-nums disabled:bg-canvas/60"
+                                  className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-xs text-ink tabular-nums disabled:bg-canvas/60"
                                 />
                               </div>
                             </>
@@ -757,18 +759,20 @@ export function EditInvoiceModal({
                               placeholder={
                                 row.is_pending_meter
                                   ? "Pending"
-                                  : String(latestGlobalRate)
+                                  : latestGlobalRate !== null
+                                    ? String(latestGlobalRate)
+                                    : "Enter ₱/kWh"
                               }
                               className="mt-0.5 h-8 w-full rounded-md border border-border bg-surface px-2 font-mono text-xs text-ink tabular-nums disabled:bg-canvas/60"
                             />
                           </div>
 
-                          <div className="flex flex-col justify-end rounded-md border border-dashed border-[#C8C2B6] bg-[#F2EFE9] px-2.5 py-1.5">
-                            <span className="flex items-center justify-between text-[10px] text-[#5C6662]">
+                          <div className="flex flex-col justify-end rounded-md border border-dashed border-[#CBD5DC] bg-[#F4F7F8] px-2.5 py-1.5">
+                            <span className="flex items-center justify-between text-[10px] text-[#4B5D6B]">
                               <span>Consumed</span>
                               <Lock className="h-2.5 w-2.5" aria-hidden="true" />
                             </span>
-                            <span className="font-mono text-xs font-semibold text-[#16211E] tabular-nums">
+                            <span className="font-mono text-xs font-semibold text-[#1B2633] tabular-nums">
                               {row.is_pending_meter
                                 ? "Pending"
                                 : elecConsumed !== null
@@ -784,7 +788,7 @@ export function EditInvoiceModal({
                               <label className="block text-[10px] text-muted">
                                 Prev. Reading Date (Optional)
                               </label>
-                              <div className="mt-0.5 flex h-8 items-center overflow-hidden rounded-md border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF]">
+                              <div className="mt-0.5 flex h-8 items-center overflow-hidden rounded-md border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF]">
                                 <input
                                   type="date"
                                   disabled={isPending || row.is_pending_meter}
@@ -811,7 +815,7 @@ export function EditInvoiceModal({
                                       })
                                     }
                                     aria-label="Clear previous reading date"
-                                    className="flex h-full items-center border-l border-[#DCD6CA] px-1.5 text-muted hover:text-[#A62626]"
+                                    className="flex h-full items-center border-l border-[#CBD5DC] px-1.5 text-muted hover:text-[#B91C1C]"
                                   >
                                     <X
                                       className="h-3 w-3"
@@ -839,7 +843,7 @@ export function EditInvoiceModal({
                                     curr_reading_date: e.target.value,
                                   })
                                 }
-                                className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-2 font-mono text-[11px] text-ink tabular-nums disabled:bg-canvas/60"
+                                className="mt-0.5 h-8 w-full rounded-md border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-2 font-mono text-[11px] text-ink tabular-nums disabled:bg-canvas/60"
                               />
                             </div>
                           </div>

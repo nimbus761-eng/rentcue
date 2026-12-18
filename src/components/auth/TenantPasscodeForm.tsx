@@ -1,13 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  AlertCircle,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Loader2,
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { SubmitButton } from "@/components/ui/Spinner";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import { tenantPasscodeLoginAction } from "@/app/actions/auth";
 
 interface TenantPasscodeFormProps {
@@ -20,6 +16,7 @@ export function TenantPasscodeForm({
   const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,9 +24,14 @@ export function TenantPasscodeForm({
     const formData = new FormData(e.currentTarget);
 
     startTransition(async () => {
-      const result = await tenantPasscodeLoginAction(formData);
-      if (result?.error) {
-        setError(result.error);
+      showLoading("Signing in…", "Opening your tenant billing portal");
+      try {
+        const result = await tenantPasscodeLoginAction(formData);
+        if (result?.error) {
+          setError(result.error);
+        }
+      } finally {
+        hideLoading();
       }
     });
   }
@@ -66,7 +68,7 @@ export function TenantPasscodeForm({
             required
             disabled={isPending}
             placeholder="Enter your access password"
-            className="h-12 w-full rounded-xl border border-[#DCD6CA] bg-surface pr-12 pl-3.5 font-mono text-base text-ink placeholder:font-sans placeholder:text-muted/60 transition-all focus:border-[#C6532D] focus:ring-2 focus:ring-[#C6532D]/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+            className="h-12 w-full rounded-xl border border-[#CBD5DC] bg-surface pr-12 pl-3.5 font-mono text-base text-ink placeholder:font-sans placeholder:text-muted/60 transition-all focus:border-[#158A82] focus:ring-2 focus:ring-[#158A82]/15 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           />
           <button
             type="button"
@@ -87,23 +89,14 @@ export function TenantPasscodeForm({
         </div>
       </div>
 
-      <button
-        type="submit"
-        disabled={isPending}
-        className="inline-flex h-12 min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#C6532D] px-5 text-base font-semibold text-white shadow-[0_8px_20px_-6px_rgba(198,83,45,0.55)] transition-colors hover:bg-[#B24723] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
+      <SubmitButton
+        loading={isPending}
+        loadingText="Signing in…"
+        className="inline-flex h-12 min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#158A82] px-5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#0F6D67] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
       >
-        {isPending ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Signing in...
-          </>
-        ) : (
-          <>
-            Continue
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </>
-        )}
-      </button>
+        Continue
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </SubmitButton>
     </form>
   );
 }

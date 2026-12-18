@@ -76,7 +76,7 @@ export function PaymentHistorySection({
                   </p>
                 </div>
 
-                <span className="shrink-0 font-mono text-sm font-semibold text-[#1F6E43] tabular-nums">
+                <span className="shrink-0 font-mono text-sm font-semibold text-[#0F6D67] tabular-nums">
                   {formatPHP(payment.amount)}
                 </span>
               </div>

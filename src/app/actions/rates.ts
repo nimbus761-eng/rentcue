@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/require-admin";
+import { requireOwner } from "@/lib/auth/require-owner";
 import {
   getManilaTodayDateString,
   resolveRateForBillingMonth,
@@ -12,7 +12,6 @@ import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import type { UtilityRate } from "@/types/database";
 import type { ActionResult } from "./units";
 
-const FALLBACK_POWER_RATE = 12.5;
 const billingMonthRegex = /^\d{4}-\d{2}$/;
 
 const upsertMonthlyRateSchema = z.object({
@@ -40,7 +39,7 @@ export type UpsertMonthlyPowerRateInput = z.input<
 >;
 
 export interface LatestPowerRateInfo {
-  ratePerKwh: number;
+  ratePerKwh: number | null;
   billingMonth: string | null;
   effectiveLabel: string | null;
   createdAt: string | null;
@@ -50,29 +49,54 @@ export interface LatestPowerRateInfo {
 export interface MonthlyRateSchedule {
   currentMonth: string;
   hasCurrentMonthRate: boolean;
-  activeRate: number;
+  /** Exact saved rate for currentMonth, or null if not yet set. */
+  activeRate: number | null;
   matchedMonth: string | null;
+  /** Prior/latest saved rate strictly for read-only reference hint. */
+  referenceRate: number | null;
+  referenceMonth: string | null;
   isFallback: boolean;
   rates: UtilityRate[];
 }
 
-export async function getMonthlyRateSchedule(): Promise<MonthlyRateSchedule> {
+function toFieldErrors(error: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "form";
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
+
+export async function getMonthlyRateSchedule(
+  ownerId?: string
+): Promise<MonthlyRateSchedule> {
   const supabase = await createServerSupabase();
   const currentMonth = getManilaTodayDateString().slice(0, 7);
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("utility_rates")
     .select(
-      "id, billing_month, rate_per_kwh, effective_label, updated_by, created_at, updated_at"
+      "id, owner_id, billing_month, rate_per_kwh, effective_label, updated_by, created_at, updated_at"
     )
     .order("billing_month", { ascending: false });
+
+  if (ownerId) {
+    query = query.eq("owner_id", ownerId);
+  }
+
+  const { data, error } = await query;
 
   if (error || !data) {
     return {
       currentMonth,
       hasCurrentMonthRate: false,
-      activeRate: FALLBACK_POWER_RATE,
+      activeRate: null,
       matchedMonth: null,
+      referenceRate: null,
+      referenceMonth: null,
       isFallback: true,
       rates: [],
     };
@@ -83,70 +107,37 @@ export async function getMonthlyRateSchedule(): Promise<MonthlyRateSchedule> {
     rate_per_kwh: Number(row.rate_per_kwh),
   }));
 
-  const resolved = resolveRateForBillingMonth(
-    currentMonth,
-    rates,
-    FALLBACK_POWER_RATE
-  );
+  const resolved = resolveRateForBillingMonth(currentMonth, rates);
 
   return {
     currentMonth,
-    hasCurrentMonthRate: !resolved.isFallback,
+    hasCurrentMonthRate: !resolved.isFallback && resolved.rate !== null,
     activeRate: resolved.rate,
     matchedMonth: resolved.matchedMonth,
+    referenceRate: resolved.referenceRate,
+    referenceMonth: resolved.referenceMonth,
     isFallback: resolved.isFallback,
     rates,
   };
 }
 
 export async function getPowerRateForMonth(
-  billingMonth: string
+  billingMonth: string,
+  ownerId?: string
 ): Promise<ResolvedMonthlyRate> {
-  const supabase = await createServerSupabase();
-
-  const { data: exactRow } = await supabase
-    .from("utility_rates")
-    .select("billing_month, rate_per_kwh")
-    .eq("billing_month", billingMonth)
-    .maybeSingle();
-
-  if (exactRow) {
-    return {
-      rate: Number(exactRow.rate_per_kwh),
-      isFallback: false,
-      matchedMonth: exactRow.billing_month,
-    };
-  }
-
-  const { data: latestRow } = await supabase
-    .from("utility_rates")
-    .select("billing_month, rate_per_kwh")
-    .order("billing_month", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (latestRow) {
-    return {
-      rate: Number(latestRow.rate_per_kwh),
-      isFallback: true,
-      matchedMonth: latestRow.billing_month,
-    };
-  }
-
-  return {
-    rate: FALLBACK_POWER_RATE,
-    isFallback: true,
-    matchedMonth: null,
-  };
+  const schedule = await getMonthlyRateSchedule(ownerId);
+  return resolveRateForBillingMonth(billingMonth, schedule.rates);
 }
 
-export async function getLatestPowerRate(): Promise<LatestPowerRateInfo> {
-  const schedule = await getMonthlyRateSchedule();
+export async function getLatestPowerRate(
+  ownerId?: string
+): Promise<LatestPowerRateInfo> {
+  const schedule = await getMonthlyRateSchedule(ownerId);
   const latest = schedule.rates[0] ?? null;
 
   if (!latest) {
     return {
-      ratePerKwh: FALLBACK_POWER_RATE,
+      ratePerKwh: null,
       billingMonth: null,
       effectiveLabel: null,
       createdAt: null,
@@ -165,14 +156,28 @@ export async function getLatestPowerRate(): Promise<LatestPowerRateInfo> {
 
 export async function upsertMonthlyPowerRateAction(
   input: UpsertMonthlyPowerRateInput
-): Promise<ActionResult<{ id: string; billingMonth: string; ratePerKwh: number }>> {
-  const { supabase, user } = await requireAdmin();
+): Promise<
+  ActionResult<{ id: string; billingMonth: string; ratePerKwh: number }>
+> {
+  let supabase;
+  let user;
+  try {
+    const ctx = await requireOwner();
+    supabase = ctx.supabase;
+    user = ctx.user;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unauthorized.",
+    };
+  }
 
   const parsed = upsertMonthlyRateSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid monthly power rate.",
+      fieldErrors: toFieldErrors(parsed.error),
     };
   }
 
@@ -183,13 +188,14 @@ export async function upsertMonthlyPowerRateAction(
     .from("utility_rates")
     .upsert(
       {
+        owner_id: user.id,
         billing_month: billingMonth,
         rate_per_kwh: ratePerKwh,
         effective_label: effectiveLabel,
         updated_by: user.id,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "billing_month" }
+      { onConflict: "owner_id,billing_month" }
     )
     .select("id, billing_month, rate_per_kwh")
     .single();
@@ -202,8 +208,7 @@ export async function upsertMonthlyPowerRateAction(
     );
     return {
       ok: false,
-      error:
-        "Failed to save monthly power rate. Ensure migration 006_monthly_power_rates.sql has been applied.",
+      error: "Failed to save monthly power rate.",
     };
   }
 
@@ -211,6 +216,7 @@ export async function upsertMonthlyPowerRateAction(
     const { error: clearOverridesError } = await supabase
       .from("units")
       .update({ default_kwh_rate: null })
+      .eq("owner_id", user.id)
       .not("default_kwh_rate", "is", null);
 
     if (clearOverridesError) {
@@ -222,9 +228,9 @@ export async function upsertMonthlyPowerRateAction(
     }
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/billing");
-  revalidatePath("/admin/rentees");
+  revalidatePath("/owner");
+  revalidatePath("/owner/billing");
+  revalidatePath("/owner/rentees");
 
   return {
     ok: true,

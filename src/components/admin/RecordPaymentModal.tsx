@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Wallet, X } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import { recordPaymentAction } from "@/app/actions/billing";
 import {
   formatReadableDate,
@@ -69,6 +70,7 @@ export function RecordPaymentModal({
   const [paidAt, setPaidAt] = useState(todayStr);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   if (!invoice) return null;
 
@@ -143,21 +145,26 @@ export function RecordPaymentModal({
     }
 
     startTransition(async () => {
-      const result = await recordPaymentAction({
-        invoiceId: invoice.id,
-        amount: numericAmount,
-        paymentMethod,
-        referenceNo: referenceNo.trim() || null,
-        paidAt,
-        allocations,
-      });
+      showLoading("Saving payment…", "Recording receipt and updating balances");
+      try {
+        const result = await recordPaymentAction({
+          invoiceId: invoice.id,
+          amount: numericAmount,
+          paymentMethod,
+          referenceNo: referenceNo.trim() || null,
+          paidAt,
+          allocations,
+        });
 
-      if (!result.ok) {
-        setError(result.error);
-        return;
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+
+        onClose();
+      } finally {
+        hideLoading();
       }
-
-      onClose();
     });
   }
 
@@ -168,19 +175,19 @@ export function RecordPaymentModal({
       aria-labelledby="record-payment-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]"
     >
-      <div className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto scroll-smooth rounded-xl border border-[#DCD6CA] bg-[#FFFFFF] shadow-lg">
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#DCD6CA] bg-[#FFFFFF] px-4 py-4 sm:px-6">
+      <div className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto scroll-smooth rounded-xl border border-[#CBD5DC] bg-[#FFFFFF] shadow-lg">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#CBD5DC] bg-[#FFFFFF] px-4 py-4 sm:px-6">
           <div>
             <p className="eyebrow">
               Payment Receipt
             </p>
             <h3
               id="record-payment-title"
-              className="mt-0.5 text-base font-semibold text-[#16211E]"
+              className="mt-0.5 text-base font-semibold text-[#1B2633]"
             >
               Record Payment
             </h3>
-            <p className="mt-0.5 font-mono text-xs text-[#5C6662] tabular-nums">
+            <p className="mt-0.5 font-mono text-xs text-[#4B5D6B] tabular-nums">
               {invoice.invoice_number} · {invoice.unit?.unit_code ?? "Unit"} ·{" "}
               {invoice.rentee?.full_name ?? "Rentee"}
             </p>
@@ -191,29 +198,29 @@ export function RecordPaymentModal({
             onClick={onClose}
             disabled={isPending}
             aria-label="Close payment modal"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCD6CA] bg-[#F7F5F0] text-[#5C6662] hover:text-[#16211E]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#CBD5DC] bg-[#FFFFFF] text-[#4B5D6B] hover:text-[#1B2633]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Balance Summary Strip */}
-        <div className="grid grid-cols-3 divide-x divide-[#DCD6CA] border-b border-[#DCD6CA] bg-[#F7F5F0]/65 text-center">
+        <div className="grid grid-cols-3 divide-x divide-[#CBD5DC] border-b border-[#CBD5DC] bg-[#FFFFFF]/65 text-center">
           <div className="px-3 py-3">
-            <p className="text-[11px] text-[#5C6662]">Total Billed</p>
-            <p className="mt-0.5 font-mono text-xs font-semibold text-[#16211E] tabular-nums">
+            <p className="text-[11px] text-[#4B5D6B]">Total Billed</p>
+            <p className="mt-0.5 font-mono text-xs font-semibold text-[#1B2633] tabular-nums">
               {formatPHP(invoice.total_amount)}
             </p>
           </div>
           <div className="px-3 py-3">
-            <p className="text-[11px] text-[#5C6662]">Already Paid</p>
-            <p className="mt-0.5 font-mono text-xs font-semibold text-[#1F6E43] tabular-nums">
+            <p className="text-[11px] text-[#4B5D6B]">Already Paid</p>
+            <p className="mt-0.5 font-mono text-xs font-semibold text-[#0F6D67] tabular-nums">
               {formatPHP(invoice.amount_paid)}
             </p>
           </div>
           <div className="px-3 py-3">
-            <p className="text-[11px] text-[#5C6662]">Remaining</p>
-            <p className="mt-0.5 font-mono text-xs font-semibold text-[#C6532D] tabular-nums">
+            <p className="text-[11px] text-[#4B5D6B]">Remaining</p>
+            <p className="mt-0.5 font-mono text-xs font-semibold text-[#158A82] tabular-nums">
               {formatPHP(remaining)}
             </p>
           </div>
@@ -223,7 +230,7 @@ export function RecordPaymentModal({
           {error ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[#A62626]/20 bg-[#FDECEC] px-3.5 py-2.5 text-xs text-[#A62626]"
+              className="flex items-start gap-2 rounded-lg border border-[#B91C1C]/20 bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0"
@@ -237,7 +244,7 @@ export function RecordPaymentModal({
           {openItems.length > 0 ? (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[#5C6662] uppercase">
+                <p className="font-mono text-[10px] font-semibold tracking-[0.12em] text-[#4B5D6B] uppercase">
                   Apply Payment To Charges
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -245,7 +252,7 @@ export function RecordPaymentModal({
                     type="button"
                     disabled={isPending}
                     onClick={() => applySelection(openItems.map((it) => it.id))}
-                    className="rounded border border-[#DCD6CA] bg-[#F7F5F0] px-2 py-0.5 text-[11px] font-medium text-[#16211E] hover:border-[#C6532D] hover:text-[#C6532D]"
+                    className="rounded border border-[#CBD5DC] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#1B2633] hover:border-[#158A82] hover:text-[#158A82]"
                   >
                     Select All Open Items
                   </button>
@@ -256,7 +263,7 @@ export function RecordPaymentModal({
                           type="button"
                           disabled={isPending}
                           onClick={() => applySelection(group.ids)}
-                          className="rounded border border-[#C6532D]/30 bg-[#C6532D]/8 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#C6532D] tabular-nums hover:bg-[#C6532D] hover:text-white"
+                          className="rounded border border-[#158A82]/30 bg-[#158A82]/8 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#158A82] tabular-nums hover:bg-[#158A82] hover:text-white"
                         >
                           Select {formatReadableDate(groupDate)} Due (
                           {formatPHP(group.total)})
@@ -266,7 +273,7 @@ export function RecordPaymentModal({
                 </div>
               </div>
 
-              <div className="divide-y divide-[#DCD6CA] overflow-hidden rounded-lg border border-[#DCD6CA] bg-[#F7F5F0]/45">
+              <div className="divide-y divide-[#CBD5DC] overflow-hidden rounded-lg border border-[#CBD5DC] bg-[#FFFFFF]/45">
                 {openItems.map((item) => {
                   const checked = selectedItemIds.includes(item.id);
                   return (
@@ -282,13 +289,13 @@ export function RecordPaymentModal({
                           checked={checked}
                           disabled={isPending}
                           onChange={() => toggleItem(item.id)}
-                          className="h-4 w-4 rounded border-[#C8C2B6] accent-[#C6532D]"
+                          className="h-4 w-4 rounded border-[#CBD5DC] accent-[#158A82]"
                         />
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[#16211E]">
+                          <p className="truncate font-medium text-[#1B2633]">
                             {item.description}
                           </p>
-                          <p className="font-mono text-[10px] text-[#5C6662] tabular-nums">
+                          <p className="font-mono text-[10px] text-[#4B5D6B] tabular-nums">
                             Due {formatReadableDate(item.dueDate)}
                             {item.amountPaid > 0
                               ? ` · Paid ${formatPHP(item.amountPaid)}`
@@ -296,7 +303,7 @@ export function RecordPaymentModal({
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 font-mono text-xs font-semibold text-[#16211E] tabular-nums">
+                      <span className="shrink-0 font-mono text-xs font-semibold text-[#1B2633] tabular-nums">
                         {formatPHP(item.remaining)}
                       </span>
                     </label>
@@ -310,7 +317,7 @@ export function RecordPaymentModal({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="payment-amount"
-                className="block text-xs font-semibold text-[#16211E]"
+                className="block text-xs font-semibold text-[#1B2633]"
               >
                 Payment Amount (PHP)
               </label>
@@ -321,13 +328,13 @@ export function RecordPaymentModal({
                   setSelectedItemIds(openItems.map((it) => it.id));
                   setAmount(remaining.toFixed(2));
                 }}
-                className="text-[11px] font-medium text-[#C6532D] transition-colors hover:text-[#AE4522]"
+                className="text-[11px] font-medium text-[#158A82] transition-colors hover:text-[#0F6D67]"
               >
                 Pay Full Remaining Balance
               </button>
             </div>
-            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] focus-within:border-[#C6532D] focus-within:ring-1 focus-within:ring-accent">
-              <span className="flex h-full items-center border-r border-[#DCD6CA] bg-[#F7F5F0] px-3 font-mono text-sm font-semibold text-[#5C6662]">
+            <div className="flex h-10 items-center overflow-hidden rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] focus-within:border-[#158A82] focus-within:ring-1 focus-within:ring-accent">
+              <span className="flex h-full items-center border-r border-[#CBD5DC] bg-[#FFFFFF] px-3 font-mono text-sm font-semibold text-[#4B5D6B]">
                 ₱
               </span>
               <input
@@ -340,7 +347,7 @@ export function RecordPaymentModal({
                 disabled={isPending}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="h-full w-full bg-transparent px-3 font-mono text-sm font-semibold text-[#16211E] tabular-nums focus:outline-none"
+                className="h-full w-full bg-transparent px-3 font-mono text-sm font-semibold text-[#1B2633] tabular-nums focus:outline-none"
               />
             </div>
           </div>
@@ -349,7 +356,7 @@ export function RecordPaymentModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="payment-method"
-                className="block text-xs font-medium text-[#5C6662]"
+                className="block text-xs font-medium text-[#4B5D6B]"
               >
                 Payment Method
               </label>
@@ -359,7 +366,7 @@ export function RecordPaymentModal({
                 disabled={isPending}
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 text-sm text-[#16211E] focus:border-[#C6532D] focus:outline-none"
+                className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 text-sm text-[#1B2633] focus:border-[#158A82] focus:outline-none"
               >
                 {PAYMENT_METHODS.map((method) => (
                   <option key={method} value={method}>
@@ -372,7 +379,7 @@ export function RecordPaymentModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="payment-date"
-                className="block text-xs font-medium text-[#5C6662]"
+                className="block text-xs font-medium text-[#4B5D6B]"
               >
                 Payment Date
               </label>
@@ -383,7 +390,7 @@ export function RecordPaymentModal({
                 disabled={isPending}
                 value={paidAt}
                 onChange={(e) => setPaidAt(e.target.value)}
-                className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 font-mono text-xs text-[#16211E] tabular-nums focus:border-[#C6532D] focus:outline-none"
+                className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 font-mono text-xs text-[#1B2633] tabular-nums focus:border-[#158A82] focus:outline-none"
               />
             </div>
           </div>
@@ -391,7 +398,7 @@ export function RecordPaymentModal({
           <div className="space-y-1.5">
             <label
               htmlFor="payment-ref"
-              className="block text-xs font-medium text-[#5C6662]"
+              className="block text-xs font-medium text-[#4B5D6B]"
             >
               Reference Number (Optional)
             </label>
@@ -402,23 +409,23 @@ export function RecordPaymentModal({
               value={referenceNo}
               onChange={(e) => setReferenceNo(e.target.value)}
               placeholder="e.g. GCash Ref #1029384756 or BPI Transfer ID"
-              className="h-10 w-full rounded-lg border-[1.5px] border-[#C8C2B6] bg-[#FFFFFF] px-3 font-mono text-xs text-[#16211E] placeholder:font-sans placeholder:text-[#5C6662]/70 focus:border-[#C6532D] focus:outline-none"
+              className="h-10 w-full rounded-lg border-[1.5px] border-[#CBD5DC] bg-[#FFFFFF] px-3 font-mono text-xs text-[#1B2633] placeholder:font-sans placeholder:text-[#4B5D6B]/70 focus:border-[#158A82] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-[#DCD6CA] pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-[#CBD5DC] pt-4">
             <button
               type="button"
               onClick={onClose}
               disabled={isPending}
-              className="h-9 rounded-lg border border-[#DCD6CA] bg-[#F7F5F0] px-4 text-xs font-medium text-[#16211E] hover:border-[#16211E]/30"
+              className="h-9 rounded-lg border border-[#CBD5DC] bg-[#FFFFFF] px-4 text-xs font-medium text-[#1B2633] hover:border-[#2D3E52]/30"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#C6532D] px-4 text-xs font-medium text-white transition-colors hover:bg-[#AE4522] disabled:opacity-60"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#158A82] px-4 text-xs font-medium text-white transition-colors hover:bg-[#0F6D67] disabled:opacity-60"
             >
               {isPending ? (
                 <>

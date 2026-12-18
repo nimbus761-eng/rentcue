@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import {
   upsertMonthlyPowerRateAction,
   type MonthlyRateSchedule,
@@ -20,7 +21,7 @@ export function PowerRateBar({ schedule }: PowerRateBarProps) {
   );
   const [billingMonth, setBillingMonth] = useState(schedule.currentMonth);
   const [rateInput, setRateInput] = useState(
-    String(currentRow ? currentRow.rate_per_kwh : schedule.activeRate)
+    currentRow ? String(currentRow.rate_per_kwh) : ""
   );
   const [labelInput, setLabelInput] = useState(
     currentRow?.effective_label ?? ""
@@ -29,6 +30,7 @@ export function PowerRateBar({ schedule }: PowerRateBarProps) {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { showLoading, hideLoading } = useLoadingOverlay();
 
   function selectMonthToEdit(rate: UtilityRate) {
     setBillingMonth(rate.billing_month);
@@ -44,21 +46,26 @@ export function PowerRateBar({ schedule }: PowerRateBarProps) {
     setSuccessMessage(null);
 
     startTransition(async () => {
-      const res = await upsertMonthlyPowerRateAction({
-        billingMonth,
-        ratePerKwh: Number(rateInput),
-        effectiveLabel: labelInput.trim() || null,
-        applyToAllUnits,
-      });
+      showLoading("Updating power rate…", "Saving monthly electricity schedule");
+      try {
+        const res = await upsertMonthlyPowerRateAction({
+          billingMonth,
+          ratePerKwh: Number(rateInput),
+          effectiveLabel: labelInput.trim() || null,
+          applyToAllUnits,
+        });
 
-      if (!res.ok) {
-        setError(res.error);
-        return;
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+
+        setSuccessMessage(
+          res.message ?? `Saved ${formatBillingMonthLabel(billingMonth)} rate.`
+        );
+      } finally {
+        hideLoading();
       }
-
-      setSuccessMessage(
-        res.message ?? `Saved ${formatBillingMonthLabel(billingMonth)} rate.`
-      );
     });
   }
 

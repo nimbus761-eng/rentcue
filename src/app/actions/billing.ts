@@ -3,9 +3,24 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/require-admin";
-import { getRemainingBalance, roundCurrency } from "@/lib/billing-utils";
+import { requireOwner } from "@/lib/auth/require-owner";
+import {
+  computeKwhAmount,
+  getRemainingBalance,
+  roundCurrency,
+} from "@/lib/billing-utils";
 import type { ActionResult } from "./units";
+
+function toFieldErrors(error: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "form";
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -62,19 +77,13 @@ const invoiceItemInputSchema = z
         return;
       }
 
-      if (item.unit_rate === null || item.unit_rate === undefined) {
+      if (item.unit_rate === null || item.unit_rate === undefined || item.unit_rate <= 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Electricity items require a kWh rate (or mark as pending meter).",
+          message:
+            "Electricity items require a valid kWh rate greater than ₱0.00 (or mark as pending meter).",
         });
         return;
-      }
-
-      if (item.unit_rate < 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Electricity kWh rate cannot be negative.",
-        });
       }
 
       if (item.consumption_mode === "direct_kwh") {
@@ -111,8 +120,7 @@ const invoiceItemInputSchema = z
       if (item.curr_reading < item.prev_reading) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "Current electric meter reading cannot be lower than the previous reading.",
+          message: `Current reading cannot be lower than previous reading (${item.prev_reading} kWh).`,
         });
       }
     } else if (item.item_type !== "custom" && item.amount < 0) {
@@ -202,7 +210,7 @@ const completePendingMeterSchema = z
     unitRate: z.coerce
       .number()
       .finite("Rate per kWh must be a valid number.")
-      .min(0, "Rate per kWh cannot be negative."),
+      .positive("Rate per kWh must be greater than ₱0.00/kWh."),
     dueDate: optionalIsoDateSchema,
   })
   .superRefine((data, ctx) => {
@@ -235,8 +243,7 @@ const completePendingMeterSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["currReading"],
-        message:
-          "Current meter reading must be greater than or equal to previous reading.",
+        message: `Current reading cannot be lower than previous reading (${data.prevReading} kWh).`,
       });
     }
   });
@@ -293,9 +300,9 @@ export type CompletePendingMeterInput = z.input<
 export type RecordPaymentInput = z.input<typeof recordPaymentSchema>;
 
 function revalidateBillingViews() {
-  revalidatePath("/admin");
-  revalidatePath("/admin/billing");
-  revalidatePath("/admin/rentees");
+  revalidatePath("/owner");
+  revalidatePath("/owner/billing");
+  revalidatePath("/owner/rentees");
   revalidatePath("/portal");
 }
 
@@ -309,7 +316,7 @@ function buildInvoiceNumber(
 }
 
 async function syncInvoiceItemSettlements(
-  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
+  supabase: Awaited<ReturnType<typeof requireOwner>>["supabase"],
   invoiceId: string
 ): Promise<void> {
   const [itemsRes, paymentsRes] = await Promise.all([
@@ -405,7 +412,7 @@ function normalizePaidAtTimestamp(paidAt: string): string {
 }
 
 async function advanceUnitMeterIfHigher(
-  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
+  supabase: Awaited<ReturnType<typeof requireOwner>>["supabase"],
   unitId: string,
   candidateReading: number,
   candidateReadingDate?: string | null
@@ -450,13 +457,25 @@ async function advanceUnitMeterIfHigher(
 export async function generateDynamicInvoiceAction(
   input: GenerateDynamicInvoiceInput
 ): Promise<ActionResult<{ id: string; invoiceNumber: string }>> {
-  const { supabase } = await requireAdmin();
+  let supabase;
+  let user;
+  try {
+    const ctx = await requireOwner();
+    supabase = ctx.supabase;
+    user = ctx.user;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unauthorized.",
+    };
+  }
 
   const parsed = generateDynamicInvoiceSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid statement details.",
+      fieldErrors: toFieldErrors(parsed.error),
     };
   }
 
@@ -491,8 +510,8 @@ export async function generateDynamicInvoiceAction(
       const rate = item.unit_rate ?? 0;
 
       if (item.consumption_mode === "direct_kwh") {
-        const consumed = Number((item.consumption ?? 0).toFixed(2));
-        const computedAmount = Number((consumed * rate).toFixed(2));
+        const consumed = roundCurrency(item.consumption ?? 0);
+        const computedAmount = computeKwhAmount(consumed, rate);
         return {
           item_type: item.item_type,
           description: item.description,
@@ -513,8 +532,8 @@ export async function generateDynamicInvoiceAction(
 
       const prev = roundCurrency(item.prev_reading ?? 0);
       const curr = roundCurrency(item.curr_reading ?? 0);
-      const consumed = Number((curr - prev).toFixed(2));
-      const computedAmount = Number((consumed * rate).toFixed(2));
+      const consumed = roundCurrency(curr - prev);
+      const computedAmount = computeKwhAmount(consumed, rate);
 
       return {
         item_type: item.item_type,
@@ -569,11 +588,13 @@ export async function generateDynamicInvoiceAction(
       .from("units")
       .select("id, unit_code")
       .eq("id", data.unitId)
+      .eq("owner_id", user.id)
       .maybeSingle(),
     supabase
       .from("profiles")
-      .select("id, role")
+      .select("id, role, owner_id")
       .eq("id", data.renteeId)
+      .eq("owner_id", user.id)
       .maybeSingle(),
   ]);
 
@@ -584,9 +605,44 @@ export async function generateDynamicInvoiceAction(
   if (
     renteeCheck.error ||
     !renteeCheck.data ||
-    renteeCheck.data.role !== "rentee"
+    renteeCheck.data.role !== "tenant"
   ) {
-    return { ok: false, error: "Selected rentee account is invalid." };
+    return { ok: false, error: "Selected tenant account is invalid." };
+  }
+
+  // Duplicate invoice guard: prevent overlapping core charge types for the same unit + YYYY-MM
+  const billingMonth = data.billingPeriodStart.slice(0, 7);
+  const newCoreTypes = new Set(
+    normalizedItems
+      .map((i) => i.item_type)
+      .filter((t) => t === "base_rent" || t === "electricity")
+  );
+
+  if (newCoreTypes.size > 0) {
+    const { data: existingMonthInvoices } = await supabase
+      .from("invoices")
+      .select("id, invoice_number, status, invoice_items ( item_type )")
+      .eq("owner_id", user.id)
+      .eq("unit_id", data.unitId)
+      .neq("status", "draft")
+      .gte("billing_period_start", `${billingMonth}-01`)
+      .lte("billing_period_start", `${billingMonth}-31`);
+
+    for (const existingInv of existingMonthInvoices ?? []) {
+      const existingTypes = new Set(
+        (existingInv.invoice_items ?? []).map((it) => it.item_type)
+      );
+      for (const coreType of newCoreTypes) {
+        if (existingTypes.has(coreType)) {
+          const typeLabel =
+            coreType === "base_rent" ? "base rent" : "electricity";
+          return {
+            ok: false,
+            error: `A statement for ${unitCheck.data.unit_code} already includes ${typeLabel} for ${billingMonth} (${existingInv.invoice_number}). Edit or void the existing statement instead.`,
+          };
+        }
+      }
+    }
   }
 
   // Insert invoice with retry on rare invoice_number collision
@@ -598,6 +654,7 @@ export async function generateDynamicInvoiceAction(
     const { data: inserted, error: insertError } = await supabase
       .from("invoices")
       .insert({
+        owner_id: user.id,
         invoice_number: candidateNumber,
         unit_id: data.unitId,
         rentee_id: data.renteeId,
@@ -705,6 +762,7 @@ export async function generateDynamicInvoiceAction(
     const { data: histPayRow, error: histPayError } = await supabase
       .from("payments")
       .insert({
+        owner_id: user.id,
         invoice_id: createdInvoice.id,
         rentee_id: data.renteeId,
         amount: totalAmount,
@@ -769,7 +827,7 @@ export async function generateDynamicInvoiceAction(
 export async function generateSplitInvoicesByDueDateAction(
   input: GenerateDynamicInvoiceInput
 ): Promise<ActionResult<{ invoiceNumbers: string[] }>> {
-  await requireAdmin();
+  await requireOwner();
 
   const parsed = generateDynamicInvoiceSchema.safeParse(input);
   if (!parsed.success) {
@@ -843,7 +901,7 @@ export async function generateSplitInvoicesByDueDateAction(
 export async function completePendingMeterAction(
   input: CompletePendingMeterInput
 ): Promise<ActionResult<{ totalAmount: number }>> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = completePendingMeterSchema.safeParse(input);
   if (!parsed.success) {
@@ -1024,7 +1082,7 @@ export async function completePendingMeterAction(
 export async function recordPaymentAction(
   input: RecordPaymentInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireOwner();
 
   const parsed = recordPaymentSchema.safeParse(input);
   if (!parsed.success) {
@@ -1100,7 +1158,7 @@ export async function recordPaymentAction(
     const allocSum = roundCurrency(
       parsed.data.allocations.reduce((sum, a) => sum + roundCurrency(a.amount), 0)
     );
-    if (Math.abs(allocSum - paymentAmount) > 0.01) {
+    if (Math.abs(allocSum - paymentAmount) > 0.001) {
       return {
         ok: false,
         error: `Allocated item total (₱${allocSum.toFixed(2)}) must equal payment amount (₱${paymentAmount.toFixed(2)}).`,
@@ -1119,7 +1177,7 @@ export async function recordPaymentAction(
         Math.max(0, Number(targetItem.amount) - Number(targetItem.amount_paid ?? 0))
       );
       const allocAmt = roundCurrency(alloc.amount);
-      if (allocAmt > itemRemaining + 0.01) {
+      if (allocAmt > itemRemaining) {
         return {
           ok: false,
           error: `Allocation for "${targetItem.description}" exceeds its remaining balance (₱${itemRemaining.toFixed(2)}).`,
@@ -1160,6 +1218,7 @@ export async function recordPaymentAction(
   const { data: paymentRow, error: paymentInsertError } = await supabase
     .from("payments")
     .insert({
+      owner_id: user.id,
       invoice_id: invoice.id,
       rentee_id: invoice.rentee_id,
       amount: paymentAmount,
@@ -1235,7 +1294,7 @@ export async function recordPaymentAction(
 export async function voidUnpaidInvoiceAction(
   invoiceId: string
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = voidInvoiceSchema.safeParse({ invoiceId });
   if (!parsed.success) {
@@ -1253,7 +1312,10 @@ export async function voidUnpaidInvoiceAction(
       invoice_items (
         item_type,
         prev_reading,
+        prev_reading_date,
         curr_reading,
+        curr_reading_date,
+        consumption_mode,
         is_pending_meter
       ),
       payments (
@@ -1316,9 +1378,47 @@ export async function voidUnpaidInvoiceAction(
       roundCurrency(Number(unitRow.last_electric_reading)) ===
         roundCurrency(Number(electricItem.curr_reading))
     ) {
+      // Recalculate from remaining invoices for this unit, or restore voided prev_reading
+      const { data: remainingInvoices } = await supabase
+        .from("invoices")
+        .select(
+          "invoice_items ( item_type, curr_reading, curr_reading_date, consumption_mode, is_pending_meter )"
+        )
+        .eq("unit_id", invoice.unit_id);
+
+      let highestRemainingReading: number | null = null;
+      let highestRemainingDate: string | null = null;
+
+      for (const remInv of remainingInvoices ?? []) {
+        for (const remItem of remInv.invoice_items ?? []) {
+          if (
+            remItem.item_type === "electricity" &&
+            remItem.consumption_mode === "meter_readings" &&
+            !remItem.is_pending_meter &&
+            remItem.curr_reading !== null
+          ) {
+            const val = roundCurrency(Number(remItem.curr_reading));
+            if (highestRemainingReading === null || val > highestRemainingReading) {
+              highestRemainingReading = val;
+              highestRemainingDate = remItem.curr_reading_date ?? null;
+            }
+          }
+        }
+      }
+
+      const restoredReading =
+        highestRemainingReading ?? roundCurrency(Number(electricItem.prev_reading));
+      const restoredDate =
+        highestRemainingReading !== null
+          ? highestRemainingDate
+          : (electricItem.prev_reading_date ?? null);
+
       await supabase
         .from("units")
-        .update({ last_electric_reading: Number(electricItem.prev_reading) })
+        .update({
+          last_electric_reading: restoredReading,
+          last_electric_reading_date: restoredDate,
+        })
         .eq("id", invoice.unit_id);
     }
   }
@@ -1400,7 +1500,7 @@ export type UpdatePaymentInput = z.input<typeof updatePaymentSchema>;
 export async function updateInvoiceAction(
   input: UpdateInvoiceInput
 ): Promise<ActionResult<{ totalAmount: number }>> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = updateInvoiceSchema.safeParse(input);
   if (!parsed.success) {
@@ -1670,7 +1770,7 @@ export async function updateInvoiceAction(
 export async function updatePaymentAction(
   input: UpdatePaymentInput
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = updatePaymentSchema.safeParse(input);
   if (!parsed.success) {
@@ -1849,7 +1949,7 @@ export async function updatePaymentAction(
 export async function deletePaymentAction(
   paymentId: string
 ): Promise<ActionResult> {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requireOwner();
 
   const parsed = deletePaymentSchema.safeParse({ paymentId });
   if (!parsed.success) {
