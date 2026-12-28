@@ -27,6 +27,18 @@ export type NotificationAudienceType =
 
 export type NotificationLevel = "info" | "warning" | "urgent";
 
+export type SupportTicketCategory =
+  | "billing"
+  | "payment"
+  | "utility_meter"
+  | "account"
+  | "bug"
+  | "general";
+
+export type SupportTicketStatus = "open" | "in_progress" | "resolved" | "closed";
+
+export type SupportTicketPriority = "normal" | "urgent";
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -173,6 +185,31 @@ export interface NotificationRead {
   notification_id: string;
   user_id: string;
   read_at: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  ticket_number: string;
+  creator_id: string;
+  creator_role: "tenant" | "owner";
+  target_role: "owner" | "admin";
+  owner_id: string | null;
+  category: SupportTicketCategory;
+  subject: string;
+  status: SupportTicketStatus;
+  priority: SupportTicketPriority;
+  last_message_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  ticket_id: string;
+  sender_id: string;
+  sender_role: UserRole;
+  body: string;
+  created_at: string;
 }
 
 type TableRow<T> = { [K in keyof T]: T[K] };
@@ -352,6 +389,35 @@ export type NotificationReadInsert = {
 };
 
 export type NotificationReadUpdate = Partial<NotificationReadInsert>;
+
+export type SupportTicketInsert = {
+  id?: string;
+  ticket_number?: string;
+  creator_id: string;
+  creator_role: "tenant" | "owner";
+  target_role: "owner" | "admin";
+  owner_id?: string | null;
+  category: SupportTicketCategory;
+  subject: string;
+  status?: SupportTicketStatus;
+  priority?: SupportTicketPriority;
+  last_message_at?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type SupportTicketUpdate = Partial<Omit<SupportTicketInsert, "id">>;
+
+export type SupportMessageInsert = {
+  id?: string;
+  ticket_id: string;
+  sender_id: string;
+  sender_role: UserRole;
+  body: string;
+  created_at?: string;
+};
+
+export type SupportMessageUpdate = Partial<Omit<SupportMessageInsert, "id">>;
 
 export type Database = {
   public: {
@@ -587,6 +653,48 @@ export type Database = {
           {
             foreignKeyName: "notification_reads_user_id_fkey";
             columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      support_tickets: {
+        Row: TableRow<SupportTicket>;
+        Insert: SupportTicketInsert;
+        Update: SupportTicketUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "support_tickets_creator_id_fkey";
+            columns: ["creator_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_tickets_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      support_messages: {
+        Row: TableRow<SupportMessage>;
+        Insert: SupportMessageInsert;
+        Update: SupportMessageUpdate;
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey";
+            columns: ["ticket_id"];
+            isOneToOne: false;
+            referencedRelation: "support_tickets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_messages_sender_id_fkey";
+            columns: ["sender_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];

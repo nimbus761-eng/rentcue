@@ -34,6 +34,16 @@ export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
   const isMaintenanceRoute = pathname === "/maintenance";
+  const isPwaPublicRoute =
+    pathname === "/offline" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname.startsWith("/icons/");
+
+  if (isMaintenanceRoute || isPwaPublicRoute) {
+    return NextResponse.next({ request });
+  }
+
   const isRootRoute = pathname === "/";
   const isLegacyLoginRoute = pathname === "/login";
 
@@ -69,10 +79,6 @@ export async function proxy(request: NextRequest) {
     if (isProtectedPortalRoute) {
       return NextResponse.redirect(new URL("/portal/login", request.url));
     }
-    return NextResponse.next({ request });
-  }
-
-  if (isMaintenanceRoute) {
     return NextResponse.next({ request });
   }
 
@@ -284,6 +290,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

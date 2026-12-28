@@ -17,24 +17,33 @@ async function SuperAdminShell({ children }: { children: React.ReactNode }) {
     redirect("/admin/login");
   }
 
-  const [{ data: profile }, { count: pendingOwnersCount }, { data: settings }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("full_name, email, role, status, is_active")
-        .eq("id", user.id)
-        .maybeSingle(),
-      supabase
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("role", "owner")
-        .eq("status", "pending"),
-      supabase
-        .from("system_settings")
-        .select("maintenance_mode")
-        .eq("id", 1)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: profile },
+    { count: pendingOwnersCount },
+    { count: openSupportCount },
+    { data: settings },
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("full_name, email, role, status, is_active")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "owner")
+      .eq("status", "pending"),
+    supabase
+      .from("support_tickets")
+      .select("id", { count: "exact", head: true })
+      .eq("target_role", "admin")
+      .in("status", ["open", "in_progress"]),
+    supabase
+      .from("system_settings")
+      .select("maintenance_mode")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
 
   if (!profile) {
     redirect("/admin/login?error=account_disabled");
@@ -102,6 +111,7 @@ async function SuperAdminShell({ children }: { children: React.ReactNode }) {
       <AdminSidebar
         footerSlot={footerSlot}
         pendingOwnersCount={pendingOwnersCount ?? 0}
+        openSupportCount={openSupportCount ?? 0}
       />
 
       <div className="flex min-h-dvh flex-col lg:pl-64">

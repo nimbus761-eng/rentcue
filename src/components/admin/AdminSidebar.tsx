@@ -7,6 +7,7 @@ import {
   Building2,
   ClipboardList,
   LayoutGrid,
+  LifeBuoy,
   Megaphone,
   Menu,
   Settings,
@@ -37,6 +38,12 @@ const NAV_ITEMS = [
     exact: false,
   },
   {
+    href: "/admin/support",
+    label: "Support",
+    icon: LifeBuoy,
+    exact: false,
+  },
+  {
     href: "/admin/settings",
     label: "Platform Controls",
     icon: Settings,
@@ -53,11 +60,13 @@ const NAV_ITEMS = [
 interface AdminSidebarProps {
   footerSlot: ReactNode;
   pendingOwnersCount?: number;
+  openSupportCount?: number;
 }
 
 export function AdminSidebar({
   footerSlot,
   pendingOwnersCount = 0,
+  openSupportCount = 0,
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const [openedAtPath, setOpenedAtPath] = useState<string | null>(null);
@@ -166,8 +175,13 @@ export function AdminSidebar({
                 <span className="truncate">{label}</span>
               </span>
               {href === "/admin/owners" && pendingOwnersCount > 0 ? (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#158A82] px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-[#158A82] px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
                   {pendingOwnersCount}
+                </span>
+              ) : null}
+              {href === "/admin/support" && openSupportCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-[#F07C24] px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                  {openSupportCount}
                 </span>
               ) : null}
             </Link>
