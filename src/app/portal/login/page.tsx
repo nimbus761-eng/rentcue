@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/BrandLogo";
+import { IosInstallTip } from "@/components/pwa/InstallPrompt";
 import { BetaTag } from "@/components/ui/BetaTag";
 import { TenantPasscodeForm } from "@/components/auth/TenantPasscodeForm";
 
@@ -138,9 +139,12 @@ export default function PortalLoginPage({
               <PasscodeFormWithSearchParams searchParams={searchParams} />
             </Suspense>
 
-            <p className="mt-6 border-t border-[#DDE5E8] pt-4 text-center text-xs text-[#4B5D6B]">
-              Forgot your password? Reach out to your property owner.
-            </p>
+            <div className="mt-6 border-t border-[#DDE5E8] pt-4 text-center">
+              <p className="text-xs text-[#4B5D6B]">
+                Forgot your password? Reach out to your property owner.
+              </p>
+              <IosInstallTip className="mt-1.5" />
+            </div>
           </div>
         </section>
       </div>

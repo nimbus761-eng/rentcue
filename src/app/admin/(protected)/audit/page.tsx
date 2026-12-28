@@ -22,6 +22,7 @@ const ACTION_LABELS: Record<string, string> = {
   system_settings_updated: "Updated System Settings",
   announcement_created: "Published Announcement",
   announcement_deleted: "Deleted Announcement",
+  support_ticket_status_updated: "Updated Support Ticket",
 };
 
 async function AuditLogContent({

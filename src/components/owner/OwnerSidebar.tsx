@@ -3,7 +3,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LayoutGrid, Menu, Receipt, Users, X } from "lucide-react";
+import {
+  Bell,
+  CalendarRange,
+  LayoutGrid,
+  LifeBuoy,
+  Menu,
+  Receipt,
+  Users,
+  X,
+} from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BetaTag } from "@/components/ui/BetaTag";
 
@@ -13,6 +22,12 @@ const NAV_ITEMS = [
     href: "/owner/billing",
     label: "Billing & Meters",
     icon: Receipt,
+    exact: false,
+  },
+  {
+    href: "/owner/history",
+    label: "History",
+    icon: CalendarRange,
     exact: false,
   },
   {
@@ -27,16 +42,24 @@ const NAV_ITEMS = [
     icon: Bell,
     exact: false,
   },
+  {
+    href: "/owner/support",
+    label: "Support",
+    icon: LifeBuoy,
+    exact: false,
+  },
 ] as const;
 
 interface OwnerSidebarProps {
   footerSlot: ReactNode;
   headerActionsSlot?: ReactNode;
+  openSupportCount?: number;
 }
 
 export function OwnerSidebar({
   footerSlot,
   headerActionsSlot,
+  openSupportCount = 0,
 }: OwnerSidebarProps) {
   const pathname = usePathname();
   const [openedAtPath, setOpenedAtPath] = useState<string | null>(null);
@@ -121,7 +144,7 @@ export function OwnerSidebar({
               href={href}
               onClick={closeDrawer}
               aria-current={isActive ? "page" : undefined}
-              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`group relative flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 isActive
                   ? "bg-[#273749] text-[#FFFFFF]"
                   : "text-[#9EB0C0] hover:bg-[#273749]/60 hover:text-[#FFFFFF]"
@@ -133,15 +156,22 @@ export function OwnerSidebar({
                   className="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r bg-[#158A82]"
                 />
               ) : null}
-              <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  isActive
-                    ? "text-[#158A82]"
-                    : "text-[#FFFFFF]/55 group-hover:text-[#FFFFFF]/85"
-                }`}
-                aria-hidden="true"
-              />
-              <span>{label}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive
+                      ? "text-[#158A82]"
+                      : "text-[#FFFFFF]/55 group-hover:text-[#FFFFFF]/85"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{label}</span>
+              </span>
+              {href === "/owner/support" && openSupportCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-[#158A82] px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                  {openSupportCount}
+                </span>
+              ) : null}
             </Link>
           );
         })}

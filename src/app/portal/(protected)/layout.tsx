@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { CalendarRange, LifeBuoy, LogOut } from "lucide-react";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { getUserNotificationFeed } from "@/app/actions/notifications";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { BetaTag } from "@/components/ui/BetaTag";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PinnedNotificationBanner } from "@/components/notifications/PinnedNotificationBanner";
@@ -81,13 +82,31 @@ export default function PortalLayout({ children }: LayoutProps<"/portal">) {
     <div className="bg-app-canvas flex min-h-dvh flex-col text-ink print:bg-white">
       <header className="sticky top-0 z-20 border-b border-[#2D3E52]/10 bg-white/75 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:h-15 sm:px-6 lg:px-8">
-          <Link href="/portal" className="flex shrink-0 items-center gap-2">
-            <BrandLogo size="sm" />
-            <span className="inline-flex items-center text-base font-semibold tracking-tight text-ink">
-              RentCue
-              <BetaTag variant="light" />
-            </span>
-          </Link>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <Link href="/portal" className="flex shrink-0 items-center gap-2">
+              <BrandLogo size="sm" />
+              <span className="inline-flex items-center text-base font-semibold tracking-tight text-ink">
+                RentCue
+                <BetaTag variant="light" />
+              </span>
+            </Link>
+
+            <Link
+              href="/portal/history"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5D6B] transition-colors hover:text-[#158A82]"
+            >
+              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>History</span>
+            </Link>
+
+            <Link
+              href="/portal/support"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5D6B] transition-colors hover:text-[#158A82]"
+            >
+              <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Help</span>
+            </Link>
+          </div>
 
           <Suspense fallback={<PortalAuthHeaderFallback />}>
             <PortalAuthHeaderContent />
@@ -99,6 +118,7 @@ export default function PortalLayout({ children }: LayoutProps<"/portal">) {
         <Suspense fallback={null}>
           <PortalPinnedBanner />
         </Suspense>
+        <InstallPrompt className="mb-4 print:hidden" />
         {children}
       </main>
     </div>

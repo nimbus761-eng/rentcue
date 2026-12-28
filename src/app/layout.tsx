@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { LoadingOverlayProvider } from "@/components/ui/LoadingOverlayProvider";
 import { RouteProgressBar } from "@/components/ui/RouteProgressBar";
 import "./globals.css";
@@ -21,6 +22,13 @@ const DEFAULT_TITLE = "RentCue — Tenant Billing Portal";
 const DEFAULT_DESCRIPTION =
   "View your monthly rent, utility breakdown, and payment status in one simple portal.";
 
+export const viewport: Viewport = {
+  themeColor: "#1E2B3A",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -28,9 +36,14 @@ export const metadata: Metadata = {
     template: "%s | RentCue",
   },
   description: DEFAULT_DESCRIPTION,
+  appleWebApp: {
+    capable: true,
+    title: "RentCue",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: "/logo.png",
-    apple: "/logo.png",
+    apple: "/icons/apple-touch-icon.png",
   },
   openGraph: {
     type: "website",
@@ -54,6 +67,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col overflow-x-hidden bg-canvas font-sans text-ink selection:bg-accent/15 selection:text-ink">
+        <ServiceWorkerRegister />
         <RouteProgressBar />
         <LoadingOverlayProvider>{children}</LoadingOverlayProvider>
       </body>

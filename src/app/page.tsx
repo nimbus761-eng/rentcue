@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ArrowRight, Building2, Check, Home } from "lucide-react";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
 import { BrandLogo } from "@/components/BrandLogo";
+import { InstallPrompt, IosInstallTip } from "@/components/pwa/InstallPrompt";
 import { BetaTag } from "@/components/ui/BetaTag";
 
 async function RedirectAuthenticatedUser() {
@@ -214,11 +215,14 @@ export default function HomePage() {
             </div>
           </section>
         </div>
+
+        <InstallPrompt className="mt-6 w-full" />
       </main>
 
       {/* Subtle Bottom Line */}
       <footer className="px-4 py-5 text-center text-xs text-[#6B7D8C]">
-        RentCue (Beta) · Clear monthly billing for renters and property owners
+        <p>RentCue (Beta) · Clear monthly billing for renters and property owners</p>
+        <IosInstallTip className="mt-1.5" />
       </footer>
     </div>
   );
