@@ -119,7 +119,7 @@ export function NotificationBell({
         aria-label="Notifications feed"
         aria-hidden={!open}
         inert={!open}
-        className={`glass-card fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] origin-top-right flex-col overflow-hidden rounded-2xl border border-white/95 shadow-[0_24px_60px_-15px_rgba(27,38,51,0.22)] transition-all duration-200 ease-out motion-reduce:transition-none sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-[380px] ${
+        className={`glass-card fixed inset-x-3 top-16 z-50 flex max-h-[75dvh] max-w-[calc(100vw-1.5rem)] origin-top-right flex-col overflow-hidden rounded-2xl border border-[#DDE5E8] shadow-[0_24px_60px_-15px_rgba(27,38,51,0.22)] transition-all duration-200 ease-out motion-reduce:transition-none sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-[380px] sm:max-w-[calc(100vw-2rem)] ${
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
             : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"

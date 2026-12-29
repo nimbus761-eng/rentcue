@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
+  History,
   Loader2,
   Plus,
   Trash2,
@@ -20,6 +21,7 @@ import {
 import {
   buildDateForMonthDay,
   computeDefaultCoveragePeriod,
+  DEFAULT_PAYMENT_METHOD,
   formatBillingMonthLabel,
   formatReadableDate,
   getMonthDateBounds,
@@ -97,13 +99,19 @@ export function DynamicBillBuilder({
     "current"
   );
   const [selectedUnitId, setSelectedUnitId] = useState<string>("");
+  const [billingMonth, setBillingMonth] = useState(
+    defaultDates.monthStart.slice(0, 7)
+  );
+  const [useCustomDates, setUseCustomDates] = useState(false);
   const [billingPeriodStart, setBillingPeriodStart] = useState(
     defaultDates.monthStart
   );
   const [billingPeriodEnd, setBillingPeriodEnd] = useState(
     defaultDates.monthEnd
   );
-  const [dueDate, setDueDate] = useState(defaultDates.nextMonthDue);
+
+  const derivedMonthBounds = getMonthDateBounds(`${billingMonth}-01`);
+  const defaultDueDate = derivedMonthBounds.nextMonthDue;
 
   // Historical Settlement
   const [isAlreadyPaid, setIsAlreadyPaid] = useState(false);
@@ -111,13 +119,8 @@ export function DynamicBillBuilder({
     defaultDates.nextMonthDue
   );
   const [historicalPaymentMethod, setHistoricalPaymentMethod] =
-    useState<string>(PAYMENT_METHODS[0]);
+    useState<string>(DEFAULT_PAYMENT_METHOD);
   const [historicalRefNo, setHistoricalRefNo] = useState("");
-
-  // Shared utilities due date sync
-  const [utilitiesSyncDate, setUtilitiesSyncDate] = useState(
-    buildDateForMonthDay(defaultDates.nextMonthDue, 20)
-  );
 
   // Base Rent
   const [includeBaseRent, setIncludeBaseRent] = useState(true);
@@ -175,7 +178,9 @@ export function DynamicBillBuilder({
   const selectedUnit =
     occupiedUnits.find((u) => u.id === selectedUnitId) ?? null;
 
-  const billingMonthKey = billingPeriodStart.slice(0, 7);
+  const billingMonthKey = useCustomDates
+    ? billingPeriodStart.slice(0, 7)
+    : billingMonth;
   const resolvedMonthlyRate = resolveRateForBillingMonth(
     billingMonthKey,
     monthlyRates
@@ -233,8 +238,8 @@ export function DynamicBillBuilder({
     }
 
     const defaultRentDue = unit.rent_due_day
-      ? buildDateForMonthDay(dueDate, unit.rent_due_day)
-      : dueDate;
+      ? buildDateForMonthDay(defaultDueDate, unit.rent_due_day)
+      : defaultDueDate;
     const rentMode: ItemBillingMode = unit.rent_billing_mode ?? "prepaid";
 
     setIncludeBaseRent(true);
@@ -258,8 +263,8 @@ export function DynamicBillBuilder({
           label: charge.label,
           amount: String(charge.amount),
           dueDate: charge.due_day
-            ? buildDateForMonthDay(dueDate, charge.due_day)
-            : dueDate,
+            ? buildDateForMonthDay(defaultDueDate, charge.due_day)
+            : defaultDueDate,
           billingMode: mode,
           coveragePeriod: computeDefaultCoveragePeriod(
             billingPeriodStart,
@@ -277,13 +282,13 @@ export function DynamicBillBuilder({
     setCurrReadingDate(todayStr);
     setDirectKwh("");
     const monthRate = resolveRateForBillingMonth(
-      billingPeriodStart.slice(0, 7),
+      billingMonthKey,
       monthlyRates
     );
     const nextRateVal = unit.default_kwh_rate ?? monthRate.rate;
     setKwhRate(nextRateVal !== null ? String(nextRateVal) : "");
     setRateSavedNotice(null);
-    setElectricityDueDate(dueDate);
+    setElectricityDueDate(defaultDueDate);
     setElectricityMode("postpaid");
     setElectricityCoverage(
       computeDefaultCoveragePeriod(billingPeriodStart, "postpaid")
@@ -292,8 +297,74 @@ export function DynamicBillBuilder({
     setNotes("");
   }
 
+  function handleBillingMonthChange(nextMonth: string) {
+    if (!/^\d{4}-\d{2}$/.test(nextMonth)) return;
+    const bounds = getMonthDateBounds(`${nextMonth}-01`);
+
+    setBillingMonth(nextMonth);
+    setBillingPeriodStart(bounds.monthStart);
+    setBillingPeriodEnd(bounds.monthEnd);
+
+    const nextRentDue = selectedUnit?.rent_due_day
+      ? buildDateForMonthDay(bounds.nextMonthDue, selectedUnit.rent_due_day)
+      : bounds.nextMonthDue;
+
+    setBaseRentDueDate(nextRentDue);
+    setBaseRentCoverage(
+      computeDefaultCoveragePeriod(bounds.monthStart, baseRentMode)
+    );
+    setElectricityDueDate(bounds.nextMonthDue);
+    setElectricityCoverage(
+      computeDefaultCoveragePeriod(bounds.monthStart, electricityMode)
+    );
+
+    const unitChargeDueDays = new Map(
+      (selectedUnit?.unit_recurring_charges ?? []).map((c) => [c.id, c.due_day])
+    );
+    setRecurringItems((prev) =>
+      prev.map((item) => {
+        const dueDay = unitChargeDueDays.get(item.id);
+        return {
+          ...item,
+          dueDate: dueDay
+            ? buildDateForMonthDay(bounds.nextMonthDue, dueDay)
+            : bounds.nextMonthDue,
+          coveragePeriod: computeDefaultCoveragePeriod(
+            bounds.monthStart,
+            item.billingMode
+          ),
+        };
+      })
+    );
+
+    setCustomItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        dueDate: bounds.nextMonthDue,
+        coveragePeriod: computeDefaultCoveragePeriod(
+          bounds.monthStart,
+          item.billingMode
+        ),
+      }))
+    );
+
+    if (recordMode === "historical") {
+      setHistoricalPaidAt(bounds.nextMonthDue);
+    }
+
+    if (selectedUnit && selectedUnit.default_kwh_rate === null) {
+      const nextMatched = resolveRateForBillingMonth(nextMonth, monthlyRates);
+      setKwhRate(nextMatched.rate !== null ? String(nextMatched.rate) : "");
+      setRateSavedNotice(null);
+    }
+  }
+
   function handlePeriodStartChange(nextStart: string) {
     setBillingPeriodStart(nextStart);
+    const nextMonth = nextStart.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(nextMonth)) {
+      setBillingMonth(nextMonth);
+    }
     setBaseRentCoverage(computeDefaultCoveragePeriod(nextStart, baseRentMode));
     setElectricityCoverage(
       computeDefaultCoveragePeriod(nextStart, electricityMode)
@@ -309,21 +380,36 @@ export function DynamicBillBuilder({
     );
 
     if (selectedUnit && selectedUnit.default_kwh_rate === null) {
-      const nextMatched = resolveRateForBillingMonth(
-        nextStart.slice(0, 7),
-        monthlyRates
-      );
+      const nextMatched = resolveRateForBillingMonth(nextMonth, monthlyRates);
       setKwhRate(nextMatched.rate !== null ? String(nextMatched.rate) : "");
       setRateSavedNotice(null);
     }
   }
 
-  function handleSyncUtilitiesDueDate() {
-    if (!utilitiesSyncDate) return;
-    setElectricityDueDate(utilitiesSyncDate);
-    setRecurringItems((prev) =>
-      prev.map((item) => ({ ...item, dueDate: utilitiesSyncDate }))
-    );
+  function handleToggleCustomDates() {
+    if (useCustomDates) {
+      const bounds = getMonthDateBounds(`${billingMonth}-01`);
+      setUseCustomDates(false);
+      setBillingPeriodStart(bounds.monthStart);
+      setBillingPeriodEnd(bounds.monthEnd);
+      setBaseRentCoverage(
+        computeDefaultCoveragePeriod(bounds.monthStart, baseRentMode)
+      );
+      setElectricityCoverage(
+        computeDefaultCoveragePeriod(bounds.monthStart, electricityMode)
+      );
+      setRecurringItems((prev) =>
+        prev.map((item) => ({
+          ...item,
+          coveragePeriod: computeDefaultCoveragePeriod(
+            bounds.monthStart,
+            item.billingMode
+          ),
+        }))
+      );
+    } else {
+      setUseCustomDates(true);
+    }
   }
 
   function addCustomLine() {
@@ -333,7 +419,7 @@ export function DynamicBillBuilder({
         id: `custom-${Date.now()}-${prev.length}`,
         description: "",
         amount: "",
-        dueDate,
+        dueDate: defaultDueDate,
         billingMode: "one_time",
         coveragePeriod: computeDefaultCoveragePeriod(
           billingPeriodStart,
@@ -421,7 +507,7 @@ export function DynamicBillBuilder({
       previewItems.push({
         key: "base-rent",
         label: baseRentLabel.trim() || "Base Monthly Rent",
-        dueDate: baseRentDueDate || dueDate,
+        dueDate: baseRentDueDate || defaultDueDate,
         billingMode: baseRentMode,
         coveragePeriod: baseRentCoverage,
         amount: parsedBaseRent,
@@ -446,7 +532,7 @@ export function DynamicBillBuilder({
       previewItems.push({
         key: "electricity",
         label: isPendingMeter ? "Electricity (Pending)" : "Electricity",
-        dueDate: electricityDueDate || dueDate,
+        dueDate: electricityDueDate || defaultDueDate,
         billingMode: electricityMode,
         coveragePeriod: electricityCoverage,
         amount: electricitySubtotal,
@@ -461,7 +547,7 @@ export function DynamicBillBuilder({
       previewItems.push({
         key: `rec-${charge.id}`,
         label: charge.label.trim() || "Recurring Fee",
-        dueDate: charge.dueDate || dueDate,
+        dueDate: charge.dueDate || defaultDueDate,
         billingMode: charge.billingMode,
         coveragePeriod: charge.coveragePeriod,
         amount: Number.isFinite(amt) ? roundCurrency(amt) : 0,
@@ -474,7 +560,7 @@ export function DynamicBillBuilder({
       previewItems.push({
         key: `cust-${custom.id}`,
         label: custom.description.trim() || "Adjustment",
-        dueDate: custom.dueDate || dueDate,
+        dueDate: custom.dueDate || defaultDueDate,
         billingMode: custom.billingMode,
         coveragePeriod: custom.coveragePeriod,
         amount: Number.isFinite(amt) ? roundCurrency(amt) : 0,
@@ -485,7 +571,7 @@ export function DynamicBillBuilder({
   const groupedPreview = previewItems.reduce<
     Map<string, { items: PreviewLineItem[]; subtotal: number }>
   >((acc, item) => {
-    const key = item.dueDate || dueDate;
+    const key = item.dueDate || defaultDueDate;
     const entry = acc.get(key) ?? { items: [], subtotal: 0 };
     entry.items.push(item);
     if (!item.isPendingMeter) {
@@ -521,7 +607,7 @@ export function DynamicBillBuilder({
         item_type: "base_rent",
         description: baseRentLabel.trim() || "Base Monthly Rent",
         amount: roundCurrency(amt),
-        due_date: baseRentDueDate || dueDate,
+        due_date: baseRentDueDate || defaultDueDate,
         is_pending_meter: false,
         billing_mode: baseRentMode,
         coverage_period: baseRentCoverage.trim() || null,
@@ -543,7 +629,7 @@ export function DynamicBillBuilder({
         item_type: "recurring",
         description: charge.label.trim(),
         amount: roundCurrency(amt),
-        due_date: charge.dueDate || dueDate,
+        due_date: charge.dueDate || defaultDueDate,
         is_pending_meter: false,
         billing_mode: charge.billingMode,
         coverage_period: charge.coveragePeriod.trim() || null,
@@ -567,7 +653,7 @@ export function DynamicBillBuilder({
           consumption_mode: consumptionMode,
           unit_rate: null,
           amount: 0,
-          due_date: electricityDueDate || dueDate,
+          due_date: electricityDueDate || defaultDueDate,
           is_pending_meter: true,
           billing_mode: electricityMode,
           coverage_period: electricityCoverage.trim() || null,
@@ -606,7 +692,7 @@ export function DynamicBillBuilder({
           consumption_mode: "direct_kwh",
           unit_rate: rateVal,
           amount: roundCurrency(kwhUsed * rateVal),
-          due_date: electricityDueDate || dueDate,
+          due_date: electricityDueDate || defaultDueDate,
           is_pending_meter: false,
           billing_mode: electricityMode,
           coverage_period: electricityCoverage.trim() || null,
@@ -647,7 +733,7 @@ export function DynamicBillBuilder({
           consumption_mode: "meter_readings",
           unit_rate: rateVal,
           amount: roundCurrency(kwhUsed * rateVal),
-          due_date: electricityDueDate || dueDate,
+          due_date: electricityDueDate || defaultDueDate,
           is_pending_meter: false,
           billing_mode: electricityMode,
           coverage_period: electricityCoverage.trim() || null,
@@ -671,7 +757,7 @@ export function DynamicBillBuilder({
         item_type: "custom",
         description: desc,
         amount: roundCurrency(amt),
-        due_date: custom.dueDate || dueDate,
+        due_date: custom.dueDate || defaultDueDate,
         is_pending_meter: false,
         billing_mode: custom.billingMode,
         coverage_period: custom.coveragePeriod.trim() || null,
@@ -692,22 +778,27 @@ export function DynamicBillBuilder({
       .map((i) => i.due_date)
       .filter((d): d is string => Boolean(d))
       .sort();
-    const effectiveParentDueDate = itemDueDates[0] ?? dueDate;
+    const effectiveParentDueDate = itemDueDates[0] ?? defaultDueDate;
+
+    const effectiveBounds = useCustomDates
+      ? { monthStart: billingPeriodStart, monthEnd: billingPeriodEnd }
+      : getMonthDateBounds(`${billingMonth}-01`);
 
     const payload: GenerateDynamicInvoiceInput = {
       unitId: selectedUnit.id,
       renteeId: selectedUnit.rentee_id,
-      billingPeriodStart,
-      billingPeriodEnd,
+      billingPeriodStart: effectiveBounds.monthStart,
+      billingPeriodEnd: effectiveBounds.monthEnd,
       dueDate: effectiveParentDueDate,
       notes: notes.trim() || null,
       items,
+      isHistorical: recordMode === "historical",
       historicalPayment:
         recordMode === "historical" && isAlreadyPaid
           ? {
               isAlreadyPaid: true,
               paidAt: historicalPaidAt || effectiveParentDueDate,
-              paymentMethod: historicalPaymentMethod,
+              paymentMethod: historicalPaymentMethod || DEFAULT_PAYMENT_METHOD,
               referenceNo: historicalRefNo.trim() || null,
             }
           : undefined,
@@ -742,6 +833,7 @@ export function DynamicBillBuilder({
         setDirectKwh("");
         setIsPendingMeter(false);
         setIsAlreadyPaid(false);
+        setHistoricalPaymentMethod(DEFAULT_PAYMENT_METHOD);
         setHistoricalRefNo("");
         setNotes("");
         setStatementSplitMode("combined");
@@ -806,16 +898,27 @@ export function DynamicBillBuilder({
         <form
           id="dynamic-bill-builder-form"
           onSubmit={handlePublish}
-          className="glass-card min-w-0 divide-y divide-border rounded-2xl"
+          className={`glass-card min-w-0 divide-y divide-border rounded-2xl transition-colors ${
+            recordMode === "historical"
+              ? "border-t-2 border-t-[#F07C24]"
+              : ""
+          }`}
         >
           {/* 1. Unit, Record Mode & Dates */}
           <div className="space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-ink">
-                Unit &amp; billing period
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-ink">
+                  Unit &amp; billing period
+                </h2>
+                {recordMode === "historical" ? (
+                  <span className="rounded border border-[#F07C24]/25 bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#B45309]">
+                    Historical
+                  </span>
+                ) : null}
+              </div>
 
-              <div className="inline-flex rounded-md border border-border bg-canvas p-0.5 text-xs">
+              <div className="inline-flex items-center gap-0.5 rounded-md border border-[#DDE5E8] bg-[#F4F7F8] p-0.5 text-xs">
                 <button
                   type="button"
                   disabled={isPending}
@@ -823,10 +926,10 @@ export function DynamicBillBuilder({
                     setRecordMode("current");
                     setIsAlreadyPaid(false);
                   }}
-                  className={`rounded px-2.5 py-1 font-medium ${
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
                     recordMode === "current"
-                      ? "bg-surface text-ink shadow-2xs"
-                      : "text-muted hover:text-ink"
+                      ? "bg-[#FFFFFF] text-[#1E2B3A] shadow-2xs"
+                      : "text-[#4B5D6B] hover:text-[#1E2B3A]"
                   }`}
                 >
                   New statement
@@ -836,21 +939,38 @@ export function DynamicBillBuilder({
                   disabled={isPending}
                   onClick={() => {
                     setRecordMode("historical");
-                    setHistoricalPaidAt(dueDate);
+                    setHistoricalPaidAt(
+                      baseRentDueDate || electricityDueDate || defaultDueDate
+                    );
                   }}
-                  className={`rounded px-2.5 py-1 font-medium ${
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition-colors ${
                     recordMode === "historical"
-                      ? "bg-surface text-ink shadow-2xs"
-                      : "text-muted hover:text-ink"
+                      ? "border border-[#F07C24]/30 bg-[#FFFBEB] text-[#B45309]"
+                      : "border border-transparent text-[#4B5D6B] hover:text-[#1E2B3A]"
                   }`}
                 >
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
                   Past record
                 </button>
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
-              <div className="space-y-1 sm:col-span-2 lg:col-span-5">
+            {recordMode === "historical" ? (
+              <div
+                role="note"
+                className="rounded-lg border border-[#F07C24]/25 bg-[#FFFBEB] px-3.5 py-2.5 text-xs leading-relaxed text-[#92400E]"
+              >
+                <strong className="font-semibold">
+                  Backfill mode — Past record:
+                </strong>{" "}
+                This statement is saved for history only. It will not overwrite
+                the unit&apos;s current meter baseline or send a new-bill
+                notification to the tenant.
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-12">
+              <div className="space-y-1 sm:col-span-7">
                 <label
                   htmlFor="bill-unit-select"
                   className="block text-xs font-medium text-muted"
@@ -873,81 +993,71 @@ export function DynamicBillBuilder({
                 </select>
               </div>
 
-              <div className="space-y-1 lg:col-span-2">
-                <label
-                  htmlFor="bill-period-start"
-                  className="block text-xs font-medium text-muted"
-                >
-                  Start
-                </label>
+              <div className="space-y-1 sm:col-span-5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="bill-month"
+                    className="block text-xs font-medium text-muted"
+                  >
+                    Billing month
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={handleToggleCustomDates}
+                    className="text-[11px] font-medium text-[#158A82] hover:text-[#0F6D67] hover:underline disabled:opacity-60"
+                  >
+                    {useCustomDates ? "Use full month" : "Custom dates"}
+                  </button>
+                </div>
                 <input
-                  id="bill-period-start"
-                  type="date"
+                  id="bill-month"
+                  type="month"
                   required
                   disabled={isPending}
-                  value={billingPeriodStart}
-                  onChange={(e) => handlePeriodStartChange(e.target.value)}
-                  className={`${INPUT_CLS} px-2 font-mono tabular-nums`}
-                />
-              </div>
-
-              <div className="space-y-1 lg:col-span-2">
-                <label
-                  htmlFor="bill-period-end"
-                  className="block text-xs font-medium text-muted"
-                >
-                  End
-                </label>
-                <input
-                  id="bill-period-end"
-                  type="date"
-                  required
-                  disabled={isPending}
-                  value={billingPeriodEnd}
-                  onChange={(e) => setBillingPeriodEnd(e.target.value)}
-                  className={`${INPUT_CLS} px-2 font-mono tabular-nums`}
-                />
-              </div>
-
-              <div className="space-y-1 lg:col-span-3">
-                <label
-                  htmlFor="bill-due-date"
-                  className="block text-xs font-medium text-muted"
-                >
-                  Default due date
-                </label>
-                <input
-                  id="bill-due-date"
-                  type="date"
-                  required
-                  disabled={isPending}
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className={`${INPUT_CLS} px-2 font-mono tabular-nums`}
+                  value={billingMonth}
+                  onChange={(e) => handleBillingMonthChange(e.target.value)}
+                  className={`${INPUT_CLS} px-2.5 font-mono tabular-nums`}
                 />
               </div>
             </div>
 
-            {selectedUnit ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted">
-                <span>Need a separate utilities due date?</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="date"
-                    aria-label="Shared utilities due date"
-                    disabled={isPending}
-                    value={utilitiesSyncDate}
-                    onChange={(e) => setUtilitiesSyncDate(e.target.value)}
-                    className="h-8 rounded-md border border-border bg-surface px-2 font-mono text-xs text-ink tabular-nums focus:border-accent focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={isPending || !utilitiesSyncDate}
-                    onClick={handleSyncUtilitiesDueDate}
-                    className="h-8 rounded-md border border-border bg-canvas px-2.5 text-xs font-medium text-ink hover:border-ink/30"
+            {useCustomDates ? (
+              <div className="grid gap-3 rounded-lg border border-[#DDE5E8] bg-[#F4F7F8]/60 p-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="bill-period-start"
+                    className="block text-xs font-medium text-muted"
                   >
-                    Apply to utilities
-                  </button>
+                    Start
+                  </label>
+                  <input
+                    id="bill-period-start"
+                    type="date"
+                    required
+                    disabled={isPending}
+                    value={billingPeriodStart}
+                    onChange={(e) => handlePeriodStartChange(e.target.value)}
+                    className={`${INPUT_CLS} px-2 font-mono tabular-nums`}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="bill-period-end"
+                    className="block text-xs font-medium text-muted"
+                  >
+                    End
+                  </label>
+                  <input
+                    id="bill-period-end"
+                    type="date"
+                    required
+                    disabled={isPending}
+                    value={billingPeriodEnd}
+                    onChange={(e) => setBillingPeriodEnd(e.target.value)}
+                    className={`${INPUT_CLS} px-2 font-mono tabular-nums`}
+                  />
                 </div>
               </div>
             ) : null}
@@ -1727,8 +1837,8 @@ export function DynamicBillBuilder({
                 </div>
 
                 {recordMode === "historical" ? (
-                  <div className="space-y-3 rounded-md bg-canvas p-3.5">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                  <div className="space-y-3 rounded-lg border border-[#F07C24]/25 bg-[#FFFBEB]/60 p-3.5">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1B2633]">
                       <input
                         type="checkbox"
                         checked={isAlreadyPaid}
@@ -1738,47 +1848,77 @@ export function DynamicBillBuilder({
                         onChange={(e) => {
                           setIsAlreadyPaid(e.target.checked);
                           if (e.target.checked && !historicalPaidAt) {
-                            setHistoricalPaidAt(dueDate);
+                            setHistoricalPaidAt(
+                              baseRentDueDate ||
+                                electricityDueDate ||
+                                defaultDueDate
+                            );
                           }
                         }}
-                        className="h-4 w-4 rounded border-border accent-accent"
+                        className="h-4 w-4 rounded border-[#DDE5E8] accent-[#1E2B3A]"
                       />
-                      Mark past statement as already paid
+                      Mark as already paid
                     </label>
 
                     {isAlreadyPaid ? (
                       <div className="grid gap-3 sm:grid-cols-3">
-                        <input
-                          type="date"
-                          required
-                          disabled={isPending}
-                          value={historicalPaidAt}
-                          onChange={(e) => setHistoricalPaidAt(e.target.value)}
-                          className={`${INPUT_CLS} font-mono tabular-nums`}
-                        />
-                        <select
-                          required
-                          disabled={isPending}
-                          value={historicalPaymentMethod}
-                          onChange={(e) =>
-                            setHistoricalPaymentMethod(e.target.value)
-                          }
-                          className={INPUT_CLS}
-                        >
-                          {PAYMENT_METHODS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="text"
-                          disabled={isPending}
-                          value={historicalRefNo}
-                          onChange={(e) => setHistoricalRefNo(e.target.value)}
-                          placeholder="Reference # (opt.)"
-                          className={`${INPUT_CLS} font-mono`}
-                        />
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="hist-paid-at"
+                            className="block text-[11px] font-medium text-[#4B5D6B]"
+                          >
+                            Payment date (opt.)
+                          </label>
+                          <input
+                            id="hist-paid-at"
+                            type="date"
+                            disabled={isPending}
+                            value={historicalPaidAt}
+                            onChange={(e) => setHistoricalPaidAt(e.target.value)}
+                            className={`${INPUT_CLS} font-mono tabular-nums`}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="hist-method"
+                            className="block text-[11px] font-medium text-[#4B5D6B]"
+                          >
+                            Payment method
+                          </label>
+                          <select
+                            id="hist-method"
+                            required
+                            disabled={isPending}
+                            value={historicalPaymentMethod}
+                            onChange={(e) =>
+                              setHistoricalPaymentMethod(e.target.value)
+                            }
+                            className={INPUT_CLS}
+                          >
+                            {PAYMENT_METHODS.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="hist-ref"
+                            className="block text-[11px] font-medium text-[#4B5D6B]"
+                          >
+                            Reference # (opt.)
+                          </label>
+                          <input
+                            id="hist-ref"
+                            type="text"
+                            disabled={isPending}
+                            value={historicalRefNo}
+                            onChange={(e) => setHistoricalRefNo(e.target.value)}
+                            placeholder="Optional"
+                            className={`${INPUT_CLS} font-mono`}
+                          />
+                        </div>
                       </div>
                     ) : null}
                   </div>
@@ -1913,7 +2053,11 @@ export function DynamicBillBuilder({
                       electricityRateInvalid ||
                       previewItems.length === 0
                     }
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                    className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-md px-4 text-xs font-semibold text-white transition-colors disabled:opacity-60 ${
+                      recordMode === "historical"
+                        ? "bg-[#1E2B3A] hover:bg-[#273749]"
+                        : "bg-[#158A82] hover:bg-[#0F6D67]"
+                    }`}
                   >
                     {isPending ? (
                       <>
@@ -1923,13 +2067,18 @@ export function DynamicBillBuilder({
                         />
                         Saving...
                       </>
+                    ) : recordMode === "historical" ? (
+                      statementSplitMode === "split" &&
+                      sortedPreviewGroups.length >= 2 ? (
+                        `Save ${sortedPreviewGroups.length} past records`
+                      ) : (
+                        "Save past record"
+                      )
                     ) : statementSplitMode === "split" &&
                       sortedPreviewGroups.length >= 2 ? (
-                      `Issue ${sortedPreviewGroups.length} Statements`
-                    ) : recordMode === "historical" && isAlreadyPaid ? (
-                      "Save Paid Historical Record"
+                      `Create ${sortedPreviewGroups.length} statements`
                     ) : (
-                      "Publish Statement"
+                      "Create statement"
                     )}
                   </button>
                 </div>

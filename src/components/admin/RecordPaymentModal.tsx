@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Loader2, Wallet, X } from "lucide-react";
 import { useLoadingOverlay } from "@/components/ui/LoadingOverlayProvider";
 import { recordPaymentAction } from "@/app/actions/billing";
 import {
+  DEFAULT_PAYMENT_METHOD,
   formatReadableDate,
   getRemainingBalance,
   PAYMENT_METHODS,
@@ -64,13 +65,20 @@ export function RecordPaymentModal({
     invoice ? remaining.toFixed(2) : ""
   );
   const [paymentMethod, setPaymentMethod] = useState<string>(
-    PAYMENT_METHODS[0]
+    DEFAULT_PAYMENT_METHOD
   );
   const [referenceNo, setReferenceNo] = useState("");
   const [paidAt, setPaidAt] = useState(todayStr);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { showLoading, hideLoading } = useLoadingOverlay();
+
+  function handleClose() {
+    setPaymentMethod(DEFAULT_PAYMENT_METHOD);
+    setReferenceNo("");
+    setError(null);
+    onClose();
+  }
 
   if (!invoice) return null;
 
@@ -161,7 +169,7 @@ export function RecordPaymentModal({
           return;
         }
 
-        onClose();
+        handleClose();
       } finally {
         hideLoading();
       }
@@ -416,7 +424,7 @@ export function RecordPaymentModal({
           <div className="flex items-center justify-end gap-2.5 border-t border-[#CBD5DC] pt-4">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={isPending}
               className="h-9 rounded-lg border border-[#CBD5DC] bg-[#FFFFFF] px-4 text-xs font-medium text-[#1B2633] hover:border-[#2D3E52]/30"
             >
