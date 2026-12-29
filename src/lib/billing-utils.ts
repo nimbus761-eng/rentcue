@@ -5,15 +5,17 @@ import type {
 } from "@/types/database";
 
 export const PAYMENT_METHODS = [
+  "Cash",
   "GCash",
   "Bank Transfer",
-  "Cash",
   "Maya",
   "Check",
   "Other",
 ] as const;
 
 export type PaymentMethodOption = (typeof PAYMENT_METHODS)[number];
+
+export const DEFAULT_PAYMENT_METHOD: PaymentMethodOption = "Cash";
 
 export function roundCurrency(value: number): number {
   if (!Number.isFinite(value)) return 0;

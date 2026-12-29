@@ -6,7 +6,9 @@ import { z } from "zod";
 import { requireOwner } from "@/lib/auth/require-owner";
 import {
   computeKwhAmount,
+  DEFAULT_PAYMENT_METHOD,
   getRemainingBalance,
+  PAYMENT_METHODS,
   roundCurrency,
 } from "@/lib/billing-utils";
 import type { ActionResult } from "./units";
@@ -131,11 +133,22 @@ const invoiceItemInputSchema = z
     }
   });
 
+const paymentMethodSchema = z.preprocess((val) => {
+  if (val === undefined || val === null) return DEFAULT_PAYMENT_METHOD;
+  if (typeof val !== "string") return val;
+  const trimmed = val.trim();
+  if (!trimmed) return DEFAULT_PAYMENT_METHOD;
+  const matched = PAYMENT_METHODS.find(
+    (m) => m.toLowerCase() === trimmed.toLowerCase()
+  );
+  return matched ?? trimmed;
+}, z.enum(PAYMENT_METHODS).default(DEFAULT_PAYMENT_METHOD));
+
 const historicalPaymentSchema = z
   .object({
     isAlreadyPaid: z.boolean().default(false),
     paidAt: optionalIsoDateSchema,
-    paymentMethod: z.string().trim().max(60).optional(),
+    paymentMethod: paymentMethodSchema.optional(),
     referenceNo: z
       .string()
       .trim()
@@ -167,6 +180,7 @@ const generateDynamicInvoiceSchema = z
     items: z
       .array(invoiceItemInputSchema)
       .min(1, "Include at least one billing line item."),
+    isHistorical: z.boolean().optional().default(false),
     historicalPayment: historicalPaymentSchema,
   })
   .superRefine((data, ctx) => {
@@ -263,11 +277,7 @@ const recordPaymentSchema = z.object({
     .finite("Payment amount must be a valid number.")
     .positive("Payment amount must be greater than ₱0.00.")
     .max(99_999_999.99, "Payment amount exceeds maximum allowed value."),
-  paymentMethod: z
-    .string()
-    .trim()
-    .min(1, "Payment method is required.")
-    .max(60, "Payment method must be 60 characters or fewer."),
+  paymentMethod: paymentMethodSchema,
   referenceNo: z
     .string()
     .trim()
@@ -730,7 +740,7 @@ export async function generateDynamicInvoiceAction(
     };
   }
 
-  // Forward-only meter update: only advance unit baseline for meter_readings mode if curr_reading > current baseline
+  // Forward-only meter update: never overwrite unit meter baseline on historical backfill records
   const completedMeterItems = normalizedItems.filter(
     (item) =>
       item.item_type === "electricity" &&
@@ -739,7 +749,7 @@ export async function generateDynamicInvoiceAction(
       item.curr_reading !== null
   );
 
-  if (completedMeterItems.length > 0) {
+  if (!data.isHistorical && completedMeterItems.length > 0) {
     const highestMeterItem = completedMeterItems.reduce((best, cur) =>
       (cur.curr_reading ?? 0) >= (best.curr_reading ?? 0) ? cur : best
     );
@@ -813,10 +823,12 @@ export async function generateDynamicInvoiceAction(
   return {
     ok: true,
     message: settledAsPaid
-      ? `Historical statement ${createdInvoice.invoice_number} logged and marked Paid.`
-      : hasPendingItems
-        ? `Statement ${createdInvoice.invoice_number} published (awaiting meter reading).`
-        : `Statement ${createdInvoice.invoice_number} published to portal.`,
+      ? `Past record ${createdInvoice.invoice_number} saved and marked Paid.`
+      : data.isHistorical
+        ? `Past record ${createdInvoice.invoice_number} saved to history.`
+        : hasPendingItems
+          ? `Statement ${createdInvoice.invoice_number} published (awaiting meter reading).`
+          : `Statement ${createdInvoice.invoice_number} published to portal.`,
     data: {
       id: createdInvoice.id,
       invoiceNumber: createdInvoice.invoice_number,
@@ -1468,11 +1480,7 @@ const updatePaymentSchema = z.object({
     .finite("Payment amount must be a valid number.")
     .positive("Payment amount must be greater than ₱0.00.")
     .max(99_999_999.99, "Payment amount exceeds maximum allowed value."),
-  paymentMethod: z
-    .string()
-    .trim()
-    .min(1, "Payment method is required.")
-    .max(60, "Payment method must be 60 characters or fewer."),
+  paymentMethod: paymentMethodSchema,
   referenceNo: z
     .string()
     .trim()

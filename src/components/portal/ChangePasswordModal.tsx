@@ -12,8 +12,15 @@ import {
 } from "lucide-react";
 import { updateOwnPasswordAction } from "@/app/actions/auth";
 
-export function ChangePasswordButton() {
-  const [isOpen, setIsOpen] = useState(false);
+interface ChangePasswordModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ChangePasswordModal({
+  open,
+  onClose,
+}: ChangePasswordModalProps) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -22,19 +29,15 @@ export function ChangePasswordButton() {
   const [success, setSuccess] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  function openModal() {
+  function closeModal() {
+    if (isPending) return;
     setNewPassword("");
     setConfirmPassword("");
     setShowNew(false);
     setShowConfirm(false);
     setError(null);
     setSuccess(false);
-    setIsOpen(true);
-  }
-
-  function closeModal() {
-    if (isPending) return;
-    setIsOpen(false);
+    onClose();
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -59,25 +62,15 @@ export function ChangePasswordButton() {
     });
   }
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={openModal}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:border-accent/40 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Change Password</span>
-        <span className="sm:hidden">Password</span>
-      </button>
+  if (!open) return null;
 
-      {isOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="change-password-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]"
-        >
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="change-password-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]"
+    >
           <div className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto scroll-smooth rounded-xl border border-border bg-surface shadow-lg">
             <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-border bg-surface px-4 py-4 sm:px-6">
               <div>
@@ -243,7 +236,24 @@ export function ChangePasswordButton() {
             </form>
           </div>
         </div>
-      ) : null}
+  );
+}
+
+export function ChangePasswordButton() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#DDE5E8] bg-[#F4F7F8] px-3 text-xs font-medium text-[#1B2633] transition-colors hover:border-[#1E2B3A]/35 hover:text-[#158A82] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#158A82]"
+      >
+        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Change Password</span>
+      </button>
+
+      <ChangePasswordModal open={isOpen} onClose={() => setIsOpen(false)} />
     </>
   );
 }
