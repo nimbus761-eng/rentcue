@@ -34,6 +34,7 @@ export function BalanceBanner({
   upcomingSchedule,
 }: BalanceBannerProps) {
   const hasOverdue = overdueAmount > 0 && overdueCount > 0;
+  const hasMultipleDueDates = upcomingSchedule.length > 1;
   const totalPrepaidHeld = units.reduce(
     (sum, u) => sum + Number(u.prepaid_rent_held ?? 0),
     0
@@ -75,12 +76,14 @@ export function BalanceBanner({
           </h1>
         </div>
 
-        {/* Prominent Amount Due Block */}
+        {/* Prominent Balance Block */}
         <div className="mt-5 border-t border-white/15 pt-5">
-          <p className="text-xs font-medium text-[#A7B2AE]">Amount Due</p>
+          <p className="text-xs font-medium text-[#9EB0C0]">
+            {hasMultipleDueDates ? "Total Balance" : "Amount Due"}
+          </p>
           <p
             className={`mt-1.5 font-mono text-3xl font-bold tracking-tight tabular-nums sm:text-4xl ${
-              totalBalanceDue > 0 ? "text-[#9EB0C0]" : "text-[#FFFFFF]"
+              hasOverdue ? "text-[#FCA5A5]" : "text-[#FFFFFF]"
             }`}
           >
             {formatPHP(totalBalanceDue)}
@@ -100,7 +103,11 @@ export function BalanceBanner({
                 }`}
               >
                 <Calendar className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
-                {hasOverdue ? "Past Due " : "Due "}
+                {hasOverdue
+                  ? "Past Due "
+                  : hasMultipleDueDates
+                    ? "Next due "
+                    : "Due "}
                 {formatReadableDate(nextDueDate)}
               </span>
             ) : null}
@@ -114,7 +121,7 @@ export function BalanceBanner({
         </div>
 
         {/* Compact Upcoming Due-Date Breakdown (when multiple open dates exist) */}
-        {upcomingSchedule.length > 1 ? (
+        {hasMultipleDueDates ? (
           <div className="mt-5 space-y-2 border-t border-white/15 pt-4">
             {upcomingSchedule.map((group) => (
               <div
@@ -123,14 +130,14 @@ export function BalanceBanner({
               >
                 <span
                   className={
-                    group.isPastDue ? "text-[#FCA5A5]" : "text-[#A7B2AE]"
+                    group.isPastDue ? "text-[#FCA5A5]" : "text-[#9EB0C0]"
                   }
                 >
                   {formatReadableDate(group.dueDate)}
                 </span>
                 <span
                   className={`font-semibold ${
-                    group.isPastDue ? "text-[#9EB0C0]" : "text-[#FFFFFF]"
+                    group.isPastDue ? "text-[#FCA5A5]" : "text-[#FFFFFF]"
                   }`}
                 >
                   {group.amount > 0
